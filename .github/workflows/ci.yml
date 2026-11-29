@@ -25,3 +25,9 @@ jobs:
               /tmp/atto-abi-golden
             done
           done
+      - name: Independent JVM ABI golden vector
+        run: |
+          javac -version
+          javac -Xlint:all -Werror -d /tmp/atto-abi-jvm conformance/AbiGolden.java
+          java -cp /tmp/atto-abi-jvm AbiGolden
+          java -Xint -cp /tmp/atto-abi-jvm AbiGolden
