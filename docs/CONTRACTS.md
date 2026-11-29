@@ -1,0 +1,24 @@
+# Proposed profiler contracts (v1 design, not yet wire implementations)
+
+## Identity and evidence
+- profile-map: exact source tree, compiler SHA, flags, target, executable hash, static manifest, semantic site, physical code range, inline stack and origin scope (guest/core/alloc/std/runtime/host/kernel/unknown). JIT maps carry generation and lifetime. No line-only joins.
+- profile-session: instance, boot, run, workload, collector, clock domain, capability and instrumentation mode; bind to exact map and artifact. Preserve loss, gaps, saturation, partial observations and sampling policy.
+- profile-event: versioned bounded records, sequence and monotonic timestamp, actor incarnation, thread/task, optional trace/span and semantic IDs. Separate physical cost from causal owner.
+- profile-capabilities: unsupported, unmeasured, sampled, instrumented; capability does not certify measurement quality.
+- profile-report: distinguish sampled estimates, exact eligible counts, unknown/unattributed and incomplete evidence. Never infer CPU time from wall duration; never infer RSS from live allocations.
+
+The current Rust types are a local reference model, not these wire schemas. Single-owner recorder has fixed capacity; no concurrent producer or drain semantics. Host accounting assumes a complete ordered stream with an empty initial inventory; record loss or inconsistent events invalidates exact totals. IDs in the pilot are run-local; production allocation identities need allocator/instance/generation fencing and reuse rules.
+
+## Test integration: atto test --fuzz and --race
+
+The test runner owns execution, input/schedule exploration, findings and verdicts. AttoProfiler consumes typed, exact-build evidence; AttoCoverage owns test coverage, AttoIndex static facts, AttoDebugger causal traces. No duplicate fuzz engine or race detector in the profiler. No CLI availability assumed.
+
+- Fuzz: retain campaign/test/run identity, generator version, seed, corpus digest, input digest, execution budget, outcome, minimized replay artifact reference and coverage map. Track per-input time/allocations, resource growth, timeouts and coverage-guided performance outliers. Raw input is opt-in and stays in the test artifact store.
+- Race: retain detector/backend/version, happens-before model, access site and allocation generation, actor/task/thread identities, synchronization edges, schedule digest, observation gaps, finding kind and replay reference. Distinguish conflicting accesses, logical actor ordering failures, deadlock and contention. Contention alone is not a data race. Timestamp ordering alone is not happens-before.
+- A finding may be observed even with partial evidence; no finding observed is not proof of race freedom or fuzz completeness. Unsupported, not executed and inconclusive are distinct. Sampled CPU stacks are not race-detector evidence.
+- Compare performance only among equivalent instrumentation modes; race detectors and fuzz scheduling can substantially perturb behavior. Re-run representative workload without correctness probes for performance baselines.
+- Production profiler exposes read-only evidence queries; replay or test execution requires explicit runner invocation. No raw addresses/payloads or arbitrary guest evaluation by default.
+- Acceptance: real compiler-run fixtures for race/no-race, controlled interleavings, reproducible fuzz seeds and shrinking, known resource-growth fixtures, exact-build mismatch rejection, dropped-event handling, and cross-backend capability gaps. These are planned, not implemented.
+
+## AOT and collection boundaries
+Strict sealed guest AOT: precompiled probes only; no executable patching or JIT fallback. Guest profiling disabled means no linked probe runtime. Enabled recording is bounded and must not allocate, block, suspend or throw; measure inactive/active overhead. Host sampling and symbolization are independent adapters. Managed host GC is not guest GC. Syscall and hardware metrics need platform permission and explicit target capability.
