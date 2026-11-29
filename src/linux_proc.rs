@@ -57,7 +57,7 @@ pub fn parse_stat(bytes: &[u8]) -> Result<Snapshot, Error> {
     // Remaining iterator begins with field 4 (ppid).
     let user_ticks = f.nth(10).ok_or(Error::Malformed)?.parse().map_err(|_| Error::Malformed)?;
     let system_ticks = f.next().ok_or(Error::Malformed)?.parse().map_err(|_| Error::Malformed)?;
-    let start_ticks = f.nth(5).ok_or(Error::Malformed)?.parse().map_err(|_| Error::Malformed)?;
+    let start_ticks = f.nth(6).ok_or(Error::Malformed)?.parse().map_err(|_| Error::Malformed)?;
     let virtual_bytes = f.next().ok_or(Error::Malformed)?.parse().map_err(|_| Error::Malformed)?;
     let resident_pages = f.next().ok_or(Error::Malformed)?.parse().map_err(|_| Error::Malformed)?;
     Ok(Snapshot { pid, start_ticks, user_ticks, system_ticks, virtual_bytes, resident_pages })
