@@ -54,3 +54,102 @@ fn bounded_two_producer_interleavings() {
         assert_eq!((visited.len(),edges,leaves),expected);
     }
 }
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+struct ThreeState {
+    next: usize,
+    loss: bool,
+    pc: [u8; 3],
+    seen: [Option<usize>; 3],
+    assigned: [Option<usize>; 3],
+    data: [Option<usize>; 3],
+    published: [bool; 3],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mutation {
+    None,
+    NoCas,
+    NoLoss,
+    EarlyPublish,
+}
+
+fn explore_three(cap: usize, mutation: Mutation) -> Result<(usize, usize, usize), &'static str> {
+    let initial = ThreeState {
+        next: 0, loss: false, pc: [0; 3], seen: [None; 3],
+        assigned: [None; 3], data: [None; 3], published: [false; 3],
+    };
+    let mut stack = vec![initial];
+    let mut visited = HashSet::new();
+    let (mut edges, mut leaves) = (0, 0);
+    while let Some(s) = stack.pop() {
+        if !visited.insert(s) { continue; }
+        if s.next > cap { return Err("capacity"); }
+        let assigned: Vec<_> = s.assigned.iter().flatten().copied().collect();
+        if assigned.iter().copied().collect::<HashSet<_>>().len() != assigned.len() {
+            return Err("duplicate reservation");
+        }
+        for i in 0..cap {
+            if s.published[i] && !s.data[i].is_some_and(|p| s.assigned[p] == Some(i)) {
+                return Err("publication without matching data");
+            }
+        }
+        if s.pc == [4; 3] {
+            leaves += 1;
+            if s.published[..s.next].iter().any(|x| !x) {
+                return Err("unpublished terminal slot");
+            }
+            if s.loss != (s.next < 3) { return Err("loss mismatch"); }
+            if s.data[..s.next].iter().enumerate().any(|(i, x)| {
+                !x.is_some_and(|p| s.assigned[p] == Some(i))
+            }) { return Err("data attribution"); }
+            continue;
+        }
+        for p in 0..3 {
+            let mut t = s;
+            match s.pc[p] {
+                0 => { t.seen[p] = Some(s.next); t.pc[p] = 1; }
+                1 => {
+                    let n = s.seen[p].unwrap();
+                    if n >= cap || (n != s.next && mutation != Mutation::NoCas) {
+                        if mutation != Mutation::NoLoss { t.loss = true; }
+                        t.pc[p] = 4;
+                    } else {
+                        t.assigned[p] = Some(n); t.next = n + 1; t.pc[p] = 2;
+                    }
+                }
+                2 => {
+                    let n = s.assigned[p].unwrap();
+                    if mutation == Mutation::EarlyPublish { t.published[n] = true; }
+                    else { t.data[n] = Some(p); }
+                    t.pc[p] = 3;
+                }
+                3 => {
+                    let n = s.assigned[p].unwrap();
+                    if mutation == Mutation::EarlyPublish { t.data[n] = Some(p); }
+                    else { t.published[n] = true; }
+                    t.pc[p] = 4;
+                }
+                4 => continue,
+                _ => unreachable!(),
+            }
+            edges += 1;
+            stack.push(t);
+        }
+    }
+    Ok((visited.len(), edges, leaves))
+}
+
+#[test]
+fn three_producer_interleavings_and_negative_controls() {
+    // An abstract sequentially consistent model: one data-write action per
+    // producer, no slot reuse, valid input, one attempt per producer.
+    // Not a proof of Rust's weak-memory semantics or wait-free execution.
+    for (cap, expected) in [(0, (27, 54, 1)), (1, (233, 444, 12)),
+        (2, (530, 1056, 21)), (3, (638, 1308, 21))] {
+        assert_eq!(explore_three(cap, Mutation::None), Ok(expected));
+    }
+    assert_eq!(explore_three(2, Mutation::NoCas), Err("duplicate reservation"));
+    assert_eq!(explore_three(2, Mutation::NoLoss), Err("loss mismatch"));
+    assert_eq!(explore_three(2, Mutation::EarlyPublish), Err("publication without matching data"));
+}
