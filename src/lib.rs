@@ -102,4 +102,11 @@ pub mod accounting;
 
 pub mod evidence;
 
+#[cfg(feature = "std")]
+pub mod symbolizer;
+#[cfg(feature = "std")]
+pub mod guest;
+#[cfg(feature = "std")]
+pub mod analysis;
+
 pub mod session;

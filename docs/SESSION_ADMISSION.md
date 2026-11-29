@@ -1,9 +1,12 @@
 # Session admission reference model
 
-The session module admits a single ordered CPU stream with a fixed full build/session/producer identity (reusing the foundation evidence BuildIdentity) and explicit homogeneous weight units. A scope receives each observed weight exactly once. Unknown cost remains visible. Declared sequence loss advances the expected sequence but never imputes unknown weights. Wrong identity/unit, duplicate/unannounced gap, zero weight or overflow invalidates the stream; accepted prefix totals remain observations. Gap-free prefix is not a completed capture: terminal receipts and digest verification are future integration work.
+Single ordered CPU stream; full nonzero build/session/producer identity; homogeneous weight units. Scope totals partition observed cost. Declared gaps advance sequence without imputing weight. Wrong identity/unit, duplicate or unannounced gap, zero weight and overflow invalidate the stream. Accepted prefix totals remain observations.
 
-This is a bounded local Rust primitive, not an authenticated wire protocol, CPU sampler or proof of actual on-CPU duration. It is no_std-compatible and does not allocate. Integration with the foundation recorder and compiler maps needs a versioned import contract. Fuzz/race sessions should reuse identity checks but retain independent verdicts and checker metadata. Test instrumentation timing must not be used as a normal performance baseline.
+A terminal receipt must match identity, unit, next sequence, lost observations and observed weight. Successful sealing prevents further mutation. Empty and lossy captures are distinct from CompleteDeclared; this label is internal consistency only, not trusted completion. The collector must authenticate terminal evidence, establish the beginning/end of the capture, and verify artifact/map digests independently.
 
-Tests cover all exclusive scopes, mismatches in every identity field, mixed units, explicit loss, duplicate/gap rejection, arithmetic limits and zero weight. Further work: sequence epochs, terminal receipts, authenticated map import, bounded producer merge, real compiler fixtures and independently checked conservation models.
+No_std reference model, not a sampler, wire decoder, concurrent collector, authenticated attestation or proof of CPU duration. Fuzz/race evidence uses independent outcomes and checker metadata; do not mix their timings into ordinary performance baselines.
 
-Validate the declared evidence session and producer identity before constructing a sample stream; the stream itself compares the supplied identity and does not authenticate it.
+## Verification
+The Rust integration test explores all 6^5 = 7,776 length-five traces of two sample classes, loss, sequence mismatch, zero weight and terminal seal against an independent sequence ledger. Invariants: exclusive cost conservation, exact loss, sticky invalidity, immutable terminal state and no promotion of empty/lossy captures. Boundary tests exercise u64 overflow, identity mismatches and zero identities. This is bounded model checking, not a proof for arbitrary executions or concurrent producers. Tests require real Rust execution; no pass asserted by source inspection.
+
+Next: independent machine-level compiler maps, terminal provenance and multi-producer merging; real compiler fixtures and AOT equivalence.

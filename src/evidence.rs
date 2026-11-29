@@ -16,7 +16,7 @@ pub struct BuildIdentity {
 }
 
 impl BuildIdentity {
-    fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         [
             self.source_tree,
             self.compiler,

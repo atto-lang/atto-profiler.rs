@@ -25,6 +25,9 @@ pub enum AdmissionError {
     ZeroWeight,
     Overflow,
     Invalidated,
+    MissingIdentity,
+    TerminalMismatch,
+    Sealed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -34,6 +37,25 @@ pub struct Sample {
     pub unit: WeightUnit,
     pub scope: Scope,
     pub weight: u64,
+}
+
+/// Declared terminal receipt, not a cryptographic attestation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Terminal {
+    pub identity: Identity,
+    pub unit: WeightUnit,
+    pub next_sequence: u64,
+    pub lost_observations: u64,
+    pub observed_weight: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Completion {
+    Open,
+    Empty,
+    CompleteDeclared,
+    Partial,
+    Invalid,
 }
 
 /// One ordered producer stream starting at sequence zero. Gaps are invalid
@@ -47,11 +69,15 @@ pub struct Session {
     total: u64,
     lost: u64,
     invalid: bool,
+    sealed: bool,
 }
 
 impl Session {
-    pub const fn new(identity: Identity, unit: WeightUnit) -> Self {
-        Self {
+    pub fn new(identity: Identity, unit: WeightUnit) -> Result<Self, AdmissionError> {
+        if !identity.build.valid() || identity.session == [0; 16] || identity.producer == [0; 16] {
+            return Err(AdmissionError::MissingIdentity);
+        }
+        Ok(Self {
             identity,
             unit,
             next: 0,
@@ -59,12 +85,16 @@ impl Session {
             total: 0,
             lost: 0,
             invalid: false,
-        }
+            sealed: false,
+        })
     }
 
     pub fn record(&mut self, sample: Sample) -> Result<(), AdmissionError> {
         if self.invalid {
             return Err(AdmissionError::Invalidated);
+        }
+        if self.sealed {
+            return Err(AdmissionError::Sealed);
         }
         let result = self.record_inner(sample);
         if result.is_err() {
@@ -107,6 +137,9 @@ impl Session {
         if self.invalid {
             return Err(AdmissionError::Invalidated);
         }
+        if self.sealed {
+            return Err(AdmissionError::Sealed);
+        }
         match (self.next.checked_add(count), self.lost.checked_add(count)) {
             (Some(next), Some(lost)) => {
                 self.next = next;
@@ -117,6 +150,42 @@ impl Session {
                 self.invalid = true;
                 Err(AdmissionError::Overflow)
             }
+        }
+    }
+
+    /// Seal the stream using externally authenticated terminal evidence.
+    /// Equality checks alone do not authenticate the receipt or prove capture.
+    pub fn seal(&mut self, terminal: Terminal) -> Result<Completion, AdmissionError> {
+        if self.invalid {
+            return Err(AdmissionError::Invalidated);
+        }
+        if self.sealed {
+            return Err(AdmissionError::Sealed);
+        }
+        if terminal.identity != self.identity
+            || terminal.unit != self.unit
+            || terminal.next_sequence != self.next
+            || terminal.lost_observations != self.lost
+            || terminal.observed_weight != self.total
+        {
+            self.invalid = true;
+            return Err(AdmissionError::TerminalMismatch);
+        }
+        self.sealed = true;
+        Ok(self.completion())
+    }
+
+    pub const fn completion(&self) -> Completion {
+        if self.invalid {
+            Completion::Invalid
+        } else if !self.sealed {
+            Completion::Open
+        } else if self.lost != 0 {
+            Completion::Partial
+        } else if self.next == 0 {
+            Completion::Empty
+        } else {
+            Completion::CompleteDeclared
         }
     }
 
