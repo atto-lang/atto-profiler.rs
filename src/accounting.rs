@@ -11,7 +11,7 @@ pub enum Error {
     InvalidStream,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Accounting {
     live: BTreeMap<u64, (u64, u64)>,
     samples: BTreeMap<(Scope, u64), u64>,
@@ -21,11 +21,21 @@ pub struct Accounting {
     valid: bool,
 }
 
+impl Default for Accounting {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Accounting {
     pub fn new() -> Self {
         Self {
+            live: BTreeMap::new(),
+            samples: BTreeMap::new(),
+            live_bytes: 0,
+            peak_bytes: 0,
+            allocated_bytes: 0,
             valid: true,
-            ..Self::default()
         }
     }
 

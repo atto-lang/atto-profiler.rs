@@ -100,4 +100,6 @@ pub struct TestReceipt {
 #[cfg(feature = "std")]
 pub mod accounting;
 
+pub mod evidence;
+
 pub mod session;

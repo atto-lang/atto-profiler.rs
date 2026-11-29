@@ -1,13 +1,13 @@
 //! Bounded session admission and exclusive CPU cost aggregation.
 //! The caller must independently authenticate digests and sample provenance.
+use crate::evidence::{BuildIdentity, RunId};
 use crate::Scope;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Identity {
-    pub artifact: [u8; 32],
-    pub map: [u8; 32],
-    pub session: [u8; 16],
-    pub producer: [u8; 16],
+    pub build: BuildIdentity,
+    pub session: RunId,
+    pub producer: RunId,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

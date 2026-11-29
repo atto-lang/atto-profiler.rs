@@ -1,9 +1,17 @@
 use atto_profiler::session::{AdmissionError, Identity, Sample, Session, WeightUnit};
+use atto_profiler::evidence::BuildIdentity;
 use atto_profiler::Scope;
 
 const ID: Identity = Identity {
-    artifact: [1; 32],
-    map: [2; 32],
+    build: BuildIdentity {
+        source_tree: [1; 32],
+        compiler: [2; 32],
+        configuration: [3; 32],
+        artifact: [4; 32],
+        semantic_manifest: [5; 32],
+        profile_map: [6; 32],
+        target: [7; 32],
+    },
     session: [3; 16],
     producer: [4; 16],
 };
@@ -44,13 +52,18 @@ fn exclusive_cost_conservation() {
 
 #[test]
 fn wrong_identity_invalidates_without_mutating_weight() {
-    for field in 0..4 {
+    for field in 0..9 {
         let mut session = Session::new(ID, WeightUnit::Samples);
         let mut s = sample(0, Scope::Guest, 1);
         match field {
-            0 => s.identity.artifact[0] ^= 1,
-            1 => s.identity.map[0] ^= 1,
-            2 => s.identity.session[0] ^= 1,
+            0 => s.identity.build.artifact[0] ^= 1,
+            1 => s.identity.build.profile_map[0] ^= 1,
+            2 => s.identity.build.source_tree[0] ^= 1,
+            3 => s.identity.build.compiler[0] ^= 1,
+            4 => s.identity.build.configuration[0] ^= 1,
+            5 => s.identity.build.semantic_manifest[0] ^= 1,
+            6 => s.identity.build.target[0] ^= 1,
+            7 => s.identity.session[0] ^= 1,
             _ => s.identity.producer[0] ^= 1,
         }
         assert_eq!(session.record(s), Err(AdmissionError::IdentityMismatch));
