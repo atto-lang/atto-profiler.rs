@@ -22,3 +22,7 @@ The test runner owns execution, input/schedule exploration, findings and verdict
 
 ## AOT and collection boundaries
 Strict sealed guest AOT: precompiled probes only; no executable patching or JIT fallback. Guest profiling disabled means no linked probe runtime. Enabled recording is bounded and must not allocate, block, suspend or throw; measure inactive/active overhead. Host sampling and symbolization are independent adapters. Managed host GC is not guest GC. Syscall and hardware metrics need platform permission and explicit target capability.
+
+## In-memory evidence pilot
+
+The evidence module validates declared nonzero build/session identities and test receipt consistency. Fuzz and race observations cannot substitute for one another. A clean observation requires a complete, loss-free, nonempty observation; a finding can survive partial collection. No result certifies a race-free program. Comparison eligibility requires independent run IDs, matching compiler/configuration/target, workload, environment, collector and measurement policy, and matching ordinary profiling instrumentation. Correctness-instrumented fuzz/race runs are excluded from ordinary performance comparisons. The validator does not hash inputs, authenticate producers, establish actual environment equality or compute statistical significance. Wire encoding, producer validation and storage remain pending.
