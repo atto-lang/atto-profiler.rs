@@ -15,3 +15,7 @@ Generated Atto: compile-time metadata plus future typed hook calls; sealed AOT p
 Append-only single-CAS reservation, fixed storage of atomic words, release publication, quiescent exclusive export. Requires targets with pointer, 8-bit and 64-bit atomics. Full, invalid or contended recording sets a sticky loss bit, not an exact count. No concurrent drain or reuse; snapshot refuses incomplete publication or insufficient output. Sequence ordinals order reservations, not event clocks or semantic happens-before. Do not feed multi-producer output to the ordered lifetime ledger without a separately verified ordering contract. This implementation uses no unsafe Rust; actual machine-level bounded latency and atomic support must be qualified by target. Thread stress tests are not a memory-model proof. A bounded two-producer interleaving model (capacities 0,1,2) is a separate abstract check, not a refinement proof.
 
 Independent C golden-vector fixture checks little-endian encoding in GCC and Clang. It is a host reference test, not Atto compiler parity.
+
+## Linux host observations
+
+The Linux procfs pilot reads CPU counters and virtual/resident memory metadata for its own process. Values are raw clock ticks, bytes, and pages; no guessed conversion, stack sampling, actor attribution or exact heap measurement. Snapshot deltas reject process identity changes and counter regressions. Linux perf stack capture, relocation and executable map verification remain separate future work.

@@ -115,3 +115,6 @@ pub mod lifecycle;
 
 #[cfg(all(target_has_atomic = "64", target_has_atomic = "ptr", target_has_atomic = "8"))]
 pub mod concurrent;
+
+#[cfg(feature = "std")]
+pub mod linux_proc;
