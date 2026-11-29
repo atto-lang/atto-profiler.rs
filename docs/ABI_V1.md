@@ -9,3 +9,9 @@ Java: adapt existing CorePerf phase observations (see atto-source.java#1602); ma
 Each producer must emit byte-identical golden records and independently derived semantic maps, execute allocation/free/generation and loss fixtures, test disabled/inactive instrumentation, and distinguish actual CPU periods from span durations. Preserve existing coverage/index contracts rather than treating either as profiling.
 
 Generated Atto: compile-time metadata plus future typed hook calls; sealed AOT prohibits runtime source execution. Native allocator instrumentation needs non-reentrant bounded recording. Concurrent recorders require independently checked publication, loss accounting and quiescence; this ledger only accepts a single already ordered stream.
+
+## Concurrent recorder pilot
+
+Append-only single-CAS reservation, fixed storage of atomic words, release publication, quiescent exclusive export. Requires targets with pointer, 8-bit and 64-bit atomics. Full, invalid or contended recording sets a sticky loss bit, not an exact count. No concurrent drain or reuse; snapshot refuses incomplete publication or insufficient output. Sequence ordinals order reservations, not event clocks or semantic happens-before. Do not feed multi-producer output to the ordered lifetime ledger without a separately verified ordering contract. This implementation uses no unsafe Rust; actual machine-level bounded latency and atomic support must be qualified by target. Thread stress tests are not a memory-model proof. A bounded two-producer interleaving model (capacities 0,1,2) is a separate abstract check, not a refinement proof.
+
+Independent C golden-vector fixture checks little-endian encoding in GCC and Clang. It is a host reference test, not Atto compiler parity.

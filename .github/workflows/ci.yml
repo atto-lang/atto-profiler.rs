@@ -17,3 +17,11 @@ jobs:
       - run: cargo test --locked
       - run: cargo test --locked --release
       - run: cargo check --locked --no-default-features
+      - name: Independent C ABI golden vector
+        run: |
+          for compiler in gcc clang; do
+            for opt in -O1 -O2; do
+              "$compiler" -std=c11 -Wall -Wextra -Werror "$opt" -fsanitize=undefined conformance/abi_golden.c -o /tmp/atto-abi-golden
+              /tmp/atto-abi-golden
+            done
+          done
