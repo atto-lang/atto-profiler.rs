@@ -108,3 +108,7 @@ pub mod symbolizer;
 pub mod guest;
 #[cfg(feature = "std")]
 pub mod analysis;
+
+pub mod abi;
+#[cfg(feature = "std")]
+pub mod lifecycle;
