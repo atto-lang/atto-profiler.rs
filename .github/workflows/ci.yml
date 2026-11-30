@@ -31,3 +31,12 @@ jobs:
           javac -Xlint:all -Werror -d /tmp/atto-abi-jvm conformance/AbiGolden.java
           java -cp /tmp/atto-abi-jvm AbiGolden
           java -Xint -cp /tmp/atto-abi-jvm AbiGolden
+      - name: Independent fixed-storage reference
+        run: |
+          set -euo pipefail
+          for compiler in gcc clang; do
+            for opt in -O0 -O2; do
+              "$compiler" -std=c11 -Wall -Wextra -Werror "$opt" -fsanitize=undefined conformance/owner_capture.c -o /tmp/atto-owner-capture
+              /tmp/atto-owner-capture
+            done
+          done
