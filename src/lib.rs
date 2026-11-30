@@ -123,3 +123,5 @@ pub mod session;
 
 #[cfg(feature = "std")]
 pub mod actor_latency;
+
+pub mod span_clock;
