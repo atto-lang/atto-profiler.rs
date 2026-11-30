@@ -120,3 +120,6 @@ pub mod concurrent;
 pub mod linux_proc;
 
 pub mod session;
+
+#[cfg(feature = "std")]
+pub mod actor_latency;
