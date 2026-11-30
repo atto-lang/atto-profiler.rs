@@ -13,8 +13,8 @@ fn relocates_pie_or_fixed_address_to_same_semantic_site() {
     let code = SymbolMap::new(KEY.image, vec![CodeRange { start: 0x1100, end: 0x1200,
         site: 42, scope: Scope::Guest }]).unwrap();
     let a = relocate(MAP, &[SEG], 0x400000, sample(0x7110,2)).unwrap().unwrap();
-    let moved = Mapping { start: 0x9000, end: 0xa000, ..MAP };
-    let b = relocate(moved, &[SEG], 0x400000, sample(0x9110,2)).unwrap().unwrap();
+    let moved = Mapping { key: MappingKey { generation: 3, ..KEY }, start: 0x9000, end: 0xa000, ..MAP };
+    let b = relocate(moved, &[SEG], 0x400000, AddressSample { key: moved.key, ..sample(0x9110,2) }).unwrap().unwrap();
     assert_eq!(a,b);
     assert_eq!(code.resolve(a).unwrap().unwrap().site,42);
 }

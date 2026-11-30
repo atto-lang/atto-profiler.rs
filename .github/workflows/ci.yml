@@ -47,3 +47,12 @@ jobs:
             java -Xint -cp /tmp/atto-abi-jvm AbiTransfer "/tmp/atto-transfer-$opt.bin"
           done
           cmp /tmp/atto-transfer-O0.bin /tmp/atto-transfer-O2.bin
+      - name: Independent native executable relocation oracle
+        run: |
+          for cc in gcc clang; do
+            for mode in pie exec; do
+              if [ "$mode" = pie ]; then flags=(-fPIE -pie); else flags=(-fno-pie -no-pie); fi
+              "$cc" -std=c11 -Wall -Wextra -Werror -O2 -fsanitize=undefined "${flags[@]}" conformance/elf_self.c -o /tmp/atto-elf-self
+              /tmp/atto-elf-self
+            done
+          done
