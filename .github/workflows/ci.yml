@@ -56,3 +56,9 @@ jobs:
               /tmp/atto-elf-self
             done
           done
+      - name: Actual Wasm to Rust codec and allocation ledger
+        run: |
+          for opt in O0 O2; do
+            cargo run --locked --quiet --example verify_abi_transfer -- "/tmp/atto-transfer-$opt.bin"
+            cargo run --locked --quiet --release --example verify_abi_transfer -- "/tmp/atto-transfer-$opt.bin"
+          done
