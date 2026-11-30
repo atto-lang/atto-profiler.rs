@@ -64,3 +64,53 @@ fn zero_and_max_duration_are_representable() {
     assert_eq!(c.suspended_elapsed_ns,u64::MAX-1);
     assert!(matches!(Span::begin(Identity { invocation:0,..ID },0),Err(Error::Identity)));
 }
+
+#[test]
+fn exhaustive_tick_occupancy_oracle() {
+    // Independent discrete-time occupancy model; not a weak-memory or
+    // producer proof. All edge sequences of length 0..4, times 0..3.
+    let edges = [Edge::Suspend, Edge::Resume, Edge::Finish(Outcome::Return),
+        Edge::Finish(Outcome::Cancel)];
+    let (mut cases, mut valid, mut finished, mut zero) = (0,0,0,0);
+    for len in 0..=4_u32 {
+        for mut encoding in 0..16_usize.pow(len) {
+            let mut span = Span::begin(ID,0).unwrap();
+            let mut phase = 0; // active=0, suspended=1, finished=2
+            let mut cursor = 0_usize;
+            let mut ticks = [None;3];
+            let mut accepted = true;
+            for i in 0..len {
+                let action = encoding % 16;
+                encoding /= 16;
+                let edge = edges[action/4];
+                let time = action%4;
+                let next_phase = match (phase,edge) {
+                    (0,Edge::Suspend) => Some(1),
+                    (1,Edge::Resume) => Some(0),
+                    (0,Edge::Finish(_)) | (1,Edge::Finish(Outcome::Cancel)) => Some(2),
+                    _ => None,
+                };
+                let expected = time >= cursor && next_phase.is_some();
+                let observed = span.accept(ev(u64::from(i)+1,time as u64,edge));
+                assert_eq!(observed.is_ok(),expected);
+                if !expected { accepted = false; break; }
+                for tick in &mut ticks[cursor..time] { *tick = Some(phase); }
+                phase = next_phase.unwrap();
+                cursor = time;
+                if phase == 2 {
+                    let result = observed.unwrap().unwrap();
+                    assert_eq!(result.elapsed_ns,cursor as u64);
+                    assert_eq!(result.active_elapsed_ns,ticks.iter().filter(|&&t| t==Some(0)).count() as u64);
+                    assert_eq!(result.suspended_elapsed_ns,ticks.iter().filter(|&&t| t==Some(1)).count() as u64);
+                    assert_eq!(result.active_elapsed_ns+result.suspended_elapsed_ns,result.elapsed_ns);
+                } else { assert_eq!(observed,Ok(None)); }
+            }
+            cases += 1;
+            if accepted {
+                valid += 1;
+                if phase == 2 { finished += 1; if cursor == 0 { zero += 1; } }
+            }
+        }
+    }
+    assert_eq!((cases,valid,finished,zero),(69905,163,93,6));
+}

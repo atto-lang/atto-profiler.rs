@@ -7,3 +7,7 @@ A future producer adapter must independently authenticate build/session, capture
 Latest dependencies: common-source #136 merged; Java #1760 and LLVM #861 merged as source candidates. Rust #531 reconciled at 241f6b983b2a42eb5776af507dc28114c33fccc5; its genuine scalar guest policy lane is separate from runtime clock/trace instrumentation. Existing Java #1661/#1662/#1682 are open and must not be duplicated. Java/LLVM legacy numeric event kinds (1 span, 2 counter, 3 gauge, 4 instant) differ from profiler ABI v1 (1 allocation, 2 free, 3 CPU sample, 4 span duration). No ordinal casting between formats; explicit typed conversion required.
 
 This no_std state machine is a reference only. No authenticated event source, actual compiler hooks, cross-thread synchronization, nested scope stack, active CPU tracking, or guest execution is claimed.
+
+## Executed finite model
+
+Independent JavaScript interval accumulator versus discrete tick occupancy oracle: all edge sequences of length 0..4, four edge choices (suspend/resume/normal/cancel) and timestamps 0..3 inclusive. 69,905 prefixes (including empty); 163 valid, 69,742 rejected, 93 completed, 6 valid zero-duration completions; zero decision or duration disagreements. Conservation held for every valid prefix. The Rust test reproduces the domain against the actual Span API; execution is pending real Rust CI. This does not prove arbitrary histories, identity provenance, runtime clocks, or compiler semantic preservation.
