@@ -13,6 +13,7 @@ pub struct Binding {
     pub registry: Digest,
     pub producer: [u8;16],
     pub clock: Digest,
+    pub timing_receipt: Digest,
     pub stream: u64,
     pub unit: Unit,
 }
@@ -45,6 +46,7 @@ pub struct SpanProjection {
     pub record: Record,
     pub source: RawEvent,
     pub binding: Binding,
+    pub timing: Timing,
 }
 fn kind(n: i64) -> Result<ProbeKind, Error> {
     match n {
@@ -63,7 +65,7 @@ pub fn project_span(binding: Binding, event_binding: Binding,
     if binding != event_binding || binding.session.validate().is_err()
         || binding.session.instrumentation != Instrumentation::ProfileProbes
         || binding.registry == [0;32] || binding.producer == [0;16]
-        || binding.clock == [0;32] || binding.stream == 0
+        || binding.clock == [0;32] || binding.timing_receipt == [0;32] || binding.stream == 0
     { return Err(Error::Binding); }
     let event_kind = kind(raw.kind)?;
     if probe.id == 0 || probe.id > i32::MAX as u32 || raw.probe_id != i64::from(probe.id)
@@ -87,5 +89,5 @@ pub fn project_span(binding: Binding, event_binding: Binding,
         timestamp: end_ns, site: u64::from(site.site), identity: 0, generation: 0,
         value: elapsed };
     record.validate().map_err(|_| Error::Fields)?;
-    Ok(SpanProjection { record, source: raw, binding })
+    Ok(SpanProjection { record, source: raw, binding, timing })
 }
