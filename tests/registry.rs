@@ -65,3 +65,15 @@ fn registry_rejects_limits_and_invalid_sampling() {
     assert_eq!(generate_registry(&vec![p; 4097]), Err(RegistryError::Budget));
     assert_eq!(verify_registry_source(&[], &" ".repeat(1_000_001)), Err(RegistryError::Budget));
 }
+
+#[test]
+fn visibility_is_explicit_and_does_not_change_ids() {
+    use atto_profiler::guest::{generate_registry_with_visibility,
+        verify_registry_source_with_visibility, ModuleVisibility};
+    let rows = [probe(23, "actor.user_mail.queue")];
+    let public = generate_registry_with_visibility(&rows, ModuleVisibility::Public).unwrap();
+    assert!(public.starts_with("define pub module PerfIds as\n"));
+    assert_eq!(verify_registry_source(&rows, &public), Err(RegistryError::SourceMismatch));
+    assert_eq!(verify_registry_source_with_visibility(&rows, &public, ModuleVisibility::Public), Ok(()));
+    assert_eq!(public.replacen("define pub module", "define module", 1), generate_registry(&rows).unwrap());
+}

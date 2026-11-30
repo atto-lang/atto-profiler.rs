@@ -10,3 +10,16 @@ Use the existing atto-common-source `atto.perf-probes.v1` registry, not a new pr
 21 declarations matched. Other backends and actual guest execution remain unverified. The golden numeric fixture is not a substitute for import/link tests.
 
 Next: make compiler-owned typed instrumentation plans and independent retained-site maps reference the registry digest; compile generated modules on each target; prove disabled probes erased, run normal/error/cancellation paths and bounded buffers. Existing CorePerf spans remain wall-time observations, never CPU sample weights. No runtime source generation for sealed AOT. Fuzz and race producers remain separate test modes, with exact evidence identities.
+
+## Extended exact-revision source audit
+All seven numeric declarations matched on each of eleven compiler candidates/main revisions (77/77). The following additional default-branch commits were independently read; the first seven use blob b38392fce985d22741725c09c9404a7af266969b:
+- net: 9a4781b6671971a01c2d520bdfaca7651e239374
+- wasm: c830669b0554ff3642633f2520298fe7a527f483
+- js: 60c94d08e3ba7202bd1ba28dadd397fec257d673
+- forge: 124e303eda87b80a972af822760af7ed17c78060
+- cranelift: 0f454568d3ab1a509b9635f0551bd314b72cb445
+- atto: 983805b117fd51b110abddc29adf0174173537df
+- hdl: 2b4323ec2b0e4f3f4bdb200905a6bedd2bd1bf7a
+- realtime: 633f2e9a2fb34492aae9dc4d0cfa7590b89cf0de, blob 8ede2003a02567e620e15656fd3dbbb07a2c1ec2, explicit public module.
+
+Compared complete normalized declaration modules in connector JS, not just a substring search. The new visibility parameter handles realtime's explicit public module without loosening default verification. All compiler execution cells remain NOT_VERIFIED; HDL cycles are not nanoseconds, and realtime requires its own preallocation/timing proof.

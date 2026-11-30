@@ -63,6 +63,20 @@ pub enum RegistryError {
 /// the manifest schema and provenance. The compiler must still check the
 /// generated module, including reserved identifiers and import conflicts.
 pub fn generate_registry(probes: &[Probe<'_>]) -> Result<String, RegistryError> {
+    generate_registry_with_visibility(probes, ModuleVisibility::Default)
+}
+
+/// The module visibility is an explicit backend policy, not inferred from input.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ModuleVisibility {
+    Default,
+    Public,
+}
+
+pub fn generate_registry_with_visibility(
+    probes: &[Probe<'_>],
+    visibility: ModuleVisibility,
+) -> Result<String, RegistryError> {
     use std::collections::BTreeSet;
     if probes.len() > 4096 {
         return Err(RegistryError::Budget);
@@ -87,7 +101,10 @@ pub fn generate_registry(probes: &[Probe<'_>]) -> Result<String, RegistryError> 
         rows.push((p.id, symbol));
     }
     rows.sort_unstable_by_key(|r| r.0);
-    let mut out = String::from("define module PerfIds as\n");
+    let mut out = String::from(match visibility {
+        ModuleVisibility::Default => "define module PerfIds as\n",
+        ModuleVisibility::Public => "define pub module PerfIds as\n",
+    });
     for (id, symbol) in rows {
         writeln!(&mut out, "  pub fnc {symbol}() -> int {{ return {id}; }}")
             .expect("writing to String cannot fail");
@@ -108,10 +125,18 @@ pub fn verify_registry_source(
     probes: &[Probe<'_>],
     source: &str,
 ) -> Result<(), RegistryError> {
+    verify_registry_source_with_visibility(probes, source, ModuleVisibility::Default)
+}
+
+pub fn verify_registry_source_with_visibility(
+    probes: &[Probe<'_>],
+    source: &str,
+    visibility: ModuleVisibility,
+) -> Result<(), RegistryError> {
     if source.len() > 1_000_000 {
         return Err(RegistryError::Budget);
     }
-    let canonical = generate_registry(probes)?;
+    let canonical = generate_registry_with_visibility(probes, visibility)?;
     let actual = source.lines().map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with("//"));
     if !actual.eq(canonical.lines().map(str::trim)) {

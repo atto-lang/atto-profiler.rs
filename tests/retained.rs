@@ -108,3 +108,37 @@ fn every_single_edge_deletion_and_metadata_change_fails() {
         }
     }
 }
+
+#[test]
+fn hybrid_fails_closed_until_baseline_verification_exists() {
+    let sites = [SITE];
+    let mut p = plan(&sites, &ROWS);
+    p.mode = Mode::Hybrid;
+    assert_eq!(verify(p, census(&ROWS)), Err(Error::UnsupportedMode));
+}
+
+#[test]
+fn all_subsets_and_permutations() {
+    let sites = [SITE];
+    let p = plan(&sites, &ROWS);
+    for mask in 0..64 {
+        let retained: Vec<_> = ROWS.iter().enumerate()
+            .filter(|(i, _)| mask & (1 << *i) != 0).map(|(_, r)| *r).collect();
+        assert_eq!(verify(p, census(&retained)).is_ok(), mask == 63);
+    }
+    fn permutations(p: Plan<'_>, rows: &mut [Obligation], i: usize) -> usize {
+        if i == rows.len() {
+            assert!(verify(p, census(rows)).is_ok());
+            return 1;
+        }
+        let mut n = 0;
+        for j in i..rows.len() {
+            rows.swap(i, j);
+            n += permutations(p, rows, i + 1);
+            rows.swap(i, j);
+        }
+        n
+    }
+    let mut rows = ROWS;
+    assert_eq!(permutations(p, &mut rows, 0), 720);
+}

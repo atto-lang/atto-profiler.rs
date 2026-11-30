@@ -83,6 +83,7 @@ pub enum Error {
     Budget,
     OffFootprint,
     RuntimeCompilation,
+    UnsupportedMode,
     InvalidSite,
     DuplicateSite,
     InvalidEdge,
@@ -147,6 +148,13 @@ pub fn verify(plan: Plan<'_>, census: Census<'_>) -> Result<StructuralMatch, Err
             return Err(Error::OffFootprint);
         }
         return Ok(StructuralMatch { sites: 0, edges: 0 });
+    }
+    // No baseline-authenticated JIT specialization comparison in this pilot.
+    if plan.mode == Mode::Hybrid {
+        return Err(Error::UnsupportedMode);
+    }
+    if plan.sites.is_empty() && (census.linked_probe_runtime || census.reads_probe_clock) {
+        return Err(Error::OffFootprint);
     }
     if !plan.sites.is_empty() && (!census.linked_probe_runtime || !census.reads_probe_clock) {
         return Err(Error::MissingRuntime);
