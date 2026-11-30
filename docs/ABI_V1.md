@@ -19,3 +19,9 @@ Independent C golden-vector fixture checks little-endian encoding in GCC and Cla
 ## Linux host observations
 
 The Linux procfs pilot reads CPU counters and virtual/resident memory metadata for its own process. Values are raw clock ticks, bytes, and pages; no guessed conversion, stack sampling, actor attribution or exact heap measurement. Snapshot deltas reject process identity changes and counter regressions. Linux perf stack capture, relocation and executable map verification remain separate future work.
+
+## Executed Wasm reference producer and generated Atto harness
+
+The freestanding C reference fixture compiles to real Wasm and emits all four candidate record kinds into guest linear memory. The independent Node oracle checks all bytes (including high-bit u64 and reserved fields) and rejects three unknown kinds. Local Clang 17 / Node 22 executions at O0 and O2 passed. This is portable ABI evidence, not Atto compiler adoption.
+
+Run the separate generated-source smoke test with an independently built trusted Rust/Wasm compiler: `ATTOC=/absolute/path/to/attoc node conformance/generated_atto.mjs`. Rust generates a complete metadata-only .atto program, the compiler produces actual Wasm, and the harness checks an import-free module, result 50, panic_code 0 and artifact hashes. It fails if the compiler is absent. This harness has not been executed on an actual Atto compiler here; it does not record runtime events or establish profiling parity.

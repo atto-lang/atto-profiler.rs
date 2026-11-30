@@ -31,3 +31,9 @@ jobs:
           javac -Xlint:all -Werror -d /tmp/atto-abi-jvm conformance/AbiGolden.java
           java -cp /tmp/atto-abi-jvm AbiGolden
           java -Xint -cp /tmp/atto-abi-jvm AbiGolden
+      - name: Independent Wasm ABI golden vectors
+        run: |
+          for opt in O0 O2; do
+            clang --target=wasm32 -std=c11 -Wall -Wextra -Werror "-$opt" -ffreestanding -fno-builtin -nostdlib -Wl,--no-entry -Wl,--export=emit_record -Wl,--export-memory conformance/abi_wasm.c -o /tmp/atto-abi.wasm
+            node conformance/abi_wasm.mjs /tmp/atto-abi.wasm
+          done
