@@ -1,0 +1,9 @@
+# Explicit legacy perf adapter
+
+The seven fields of Java, LLVM and Rust's Atto perf Event source candidates use kind 1 span, 2 counter, 3 gauge, 4 instant. Profiler ABI v1 uses 1 allocation, 2 free, 3 CPU sample, 4 span duration. Numeric casting is incorrect. Common registry v1 currently contains seven spans (IDs 23..29). A future counter/gauge/instant requires explicit schema and semantics; never map it to allocation/free/CPU or elapsed.
+
+The narrow adapter checks declared build/session, producer, registry and clock binding; typed registry kind and site-map probe and sampling agreement; wall elapsed in normalized nanoseconds only; exact independently supplied timing interval; and positive trace/span IDs. Zero elapsed with ambiguous validity is rejected. A genuine zero with independent exact endpoints is accepted. HDL cycle counts cannot masquerade as nanoseconds. Active-phase elapsed is not interchangeable with wall elapsed or CPU time.
+
+The v1 projection uses a build-local semantic site ordinal, normalized end timestamp, caller-supplied sequence, span duration, and reserved zero identity/generation fields. It retains the original signed fields (including outcome/value), trace/span/parent and binding in a typed sidecar. Never export only the lossy binary record as a full causal span. The caller must independently validate registry and site-map provenance, runtime and interval provenance, trace identity, sequence and loss/completeness; this is not an authenticated parser or a compiler lowering. Current candidate buffers allocate when enabled. No enabled zero-allocation or native guest credit.
+
+Rust #531 current head 241f6b983b2a42eb5776af507dc28114c33fccc5 includes a scalar counter-bank reference; its dedicated guest lane still queued at inspection. Java #1760 and LLVM #861 are merged source candidates. No producer changes here.

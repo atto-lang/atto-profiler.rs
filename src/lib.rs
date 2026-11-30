@@ -121,3 +121,6 @@ pub mod linux_proc;
 
 #[cfg(feature = "std")]
 pub mod retained;
+
+#[cfg(feature = "std")]
+pub mod perf_adapter;
