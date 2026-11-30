@@ -64,3 +64,5 @@ jobs:
           done
       - name: Shared scalar policy vector oracle (reference only)
         run: node conformance/perf_policy_vectors.mjs
+      - name: Bounded sampling algorithm differential (reference only)
+        run: node conformance/sampling_equivalence.mjs
