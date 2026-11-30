@@ -15,6 +15,7 @@ pub struct Binding {
     pub session: Session,
     pub trace: Digest,
     pub clock: Digest,
+    pub sidecar: Digest,
     pub emission: Emission,
     pub subject: Subject,
 }
@@ -38,7 +39,7 @@ pub struct Time {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     Identity, UnsupportedEvidence, Incomplete, Budget, InvalidEvent,
-    Sequence, MissingTiming, ClockRegression, Lifecycle, Overflow,
+    Sequence, MissingTiming, ClockRegression, Lifecycle, Overflow, OracleCounts,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Metric {
@@ -59,6 +60,13 @@ pub struct Summary {
     pub queue: Metric,
     pub handler_elapsed: Metric,
     pub discarded_queue: Metric,
+}
+/// Counts from the separately executed canonical lifecycle checker.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct OracleCounts {
+    pub admitted: u64,
+    pub completed: u64,
+    pub discarded: u64,
 }
 #[derive(Clone, Copy)]
 struct Pending<'a> {
@@ -84,11 +92,12 @@ pub fn summarize<'a>(
     complete: bool,
     dropped: u64,
     full_event_count: u64,
+    oracle: OracleCounts,
     events: &[Event<'a>],
     times: &[Time],
 ) -> Result<Summary, Error> {
     if trace != timing || trace.session.validate().is_err()
-        || trace.trace == [0; 32] || trace.clock == [0; 32]
+        || trace.trace == [0; 32] || trace.clock == [0; 32] || trace.sidecar == [0; 32]
     {
         return Err(Error::Identity);
     }
@@ -100,6 +109,11 @@ pub fn summarize<'a>(
     }
     if full_event_count > MAX as u64 || events.len() > MAX || times.len() > MAX {
         return Err(Error::Budget);
+    }
+    if oracle.admitted > full_event_count
+        || oracle.completed.checked_add(oracle.discarded) != Some(oracle.admitted)
+    {
+        return Err(Error::OracleCounts);
     }
     if events.len() != times.len() { return Err(Error::MissingTiming); }
     let mut pending: BTreeMap<&str, Pending<'a>> = BTreeMap::new();
@@ -155,6 +169,13 @@ pub fn summarize<'a>(
         }
     }
     if pending.values().any(|m| !m.settled) { return Err(Error::Incomplete); }
+    if pending.len() as u64 != oracle.admitted
+        || result.queue.count != oracle.completed
+        || result.handler_elapsed.count != oracle.completed
+        || result.discarded_queue.count != oracle.discarded
+    {
+        return Err(Error::OracleCounts);
+    }
     // An empty DATA projection is legitimate for an otherwise verified trace.
     // Its zero counts are not a positive latency observation.
     Ok(result)

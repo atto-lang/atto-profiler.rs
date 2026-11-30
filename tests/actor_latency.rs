@@ -8,7 +8,7 @@ const B: Binding = Binding {
         run: [1;16], workload: [8;32], environment: [9;32], collector: [10;32],
         measurement_policy: [11;32], instrumentation: Instrumentation::ProfileProbes,
     },
-    trace: [12;32], clock: [13;32], emission: Emission::Online, subject: Subject::CompiledGuest,
+    trace: [12;32], clock: [13;32], sidecar: [15;32], emission: Emission::Online, subject: Subject::CompiledGuest,
 };
 fn ev(seq: u64, actor: &'static str, message: &'static str, phase: Phase) -> Event<'static> {
     Event { seq, actor, generation: 1, message, phase,
@@ -18,7 +18,11 @@ fn times(events: &[Event<'_>], ns: &[u64]) -> Vec<Time> {
     events.iter().zip(ns).map(|(e, &ns)| Time { seq:e.seq, ns }).collect()
 }
 fn run(events: &[Event<'_>], ns: &[u64]) -> Result<Summary, Error> {
-    summarize(B, B, true, 0, 100, events, &times(events, ns))
+    let admitted = events.iter().filter(|e| e.phase == Phase::Accept).count() as u64;
+    let discarded = events.iter().filter(|e| e.phase == Phase::Discard).count() as u64;
+    // Helper supplies a complete oracle count even for a truncated fixture.
+    let oracle = OracleCounts { admitted, completed: admitted - discarded, discarded };
+    summarize(B, B, true, 0, 100, oracle, events, &times(events, ns))
 }
 
 #[test]
@@ -45,13 +49,13 @@ fn discarded_message_is_not_handler_or_started_queue() {
 fn identity_loss_and_reconstructed_evidence_fail_closed() {
     let mut wrong = B;
     wrong.clock = [14;32];
-    assert_eq!(summarize(B,wrong,true,0,1,&[],&[]),Err(Error::Identity));
+    assert_eq!(summarize(B,wrong,true,0,1,OracleCounts::default(),&[],&[]),Err(Error::Identity));
     wrong = B; wrong.emission = Emission::Reconstructed;
-    assert_eq!(summarize(wrong,wrong,true,0,1,&[],&[]),Err(Error::UnsupportedEvidence));
+    assert_eq!(summarize(wrong,wrong,true,0,1,OracleCounts::default(),&[],&[]),Err(Error::UnsupportedEvidence));
     wrong = B; wrong.subject = Subject::Reference;
-    assert_eq!(summarize(wrong,wrong,true,0,1,&[],&[]),Err(Error::UnsupportedEvidence));
-    assert_eq!(summarize(B,B,true,1,1,&[],&[]),Err(Error::Incomplete));
-    assert_eq!(summarize(B,B,false,0,1,&[],&[]),Err(Error::Incomplete));
+    assert_eq!(summarize(wrong,wrong,true,0,1,OracleCounts::default(),&[],&[]),Err(Error::UnsupportedEvidence));
+    assert_eq!(summarize(B,B,true,1,1,OracleCounts::default(),&[],&[]),Err(Error::Incomplete));
+    assert_eq!(summarize(B,B,false,0,1,OracleCounts::default(),&[],&[]),Err(Error::Incomplete));
 }
 
 #[test]
@@ -73,5 +77,18 @@ fn lifecycle_timing_and_generation_mismatch() {
 #[test]
 fn empty_projection_is_not_positive_latency_evidence() {
     assert_eq!(run(&[],&[]),Ok(Summary::default()));
-    assert_eq!(summarize(B,B,true,0,0,&[],&[]),Err(Error::Incomplete));
+    assert_eq!(summarize(B,B,true,0,0,OracleCounts::default(),&[],&[]),Err(Error::Incomplete));
+}
+
+#[test]
+fn omitted_complete_message_and_unbound_sidecar_are_rejected() {
+    let rows = [ev(1,"a","m",Phase::Accept),ev(2,"a","m",Phase::Start),
+        ev(3,"a","m",Phase::Complete)];
+    let oracle = OracleCounts { admitted:2, completed:2, discarded:0 };
+    assert_eq!(summarize(B,B,true,0,100,oracle,&rows,&times(&rows,&[1,2,3])),
+        Err(Error::OracleCounts));
+    let mut wrong = B; wrong.sidecar = [16;32];
+    assert_eq!(summarize(B,wrong,true,0,100,OracleCounts::default(),&[],&[]),Err(Error::Identity));
+    assert_eq!(summarize(B,B,true,0,100,OracleCounts {admitted:1,completed:1,discarded:0},&[],&[]),
+        Err(Error::OracleCounts));
 }
