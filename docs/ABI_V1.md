@@ -19,3 +19,19 @@ Independent C golden-vector fixture checks little-endian encoding in GCC and Cla
 ## Linux host observations
 
 The Linux procfs pilot reads CPU counters and virtual/resident memory metadata for its own process. Values are raw clock ticks, bytes, and pages; no guessed conversion, stack sampling, actor attribution or exact heap measurement. Snapshot deltas reject process identity changes and counter regressions. Linux perf stack capture, relocation and executable map verification remain separate future work.
+
+## Executed Wasm reference producer and generated Atto harness
+
+The freestanding C reference fixture compiles to real Wasm and emits all four candidate record kinds into guest linear memory. The independent Node oracle checks all bytes (including high-bit u64 and reserved fields) and rejects three unknown kinds. Local Clang 17 / Node 22 executions at O0 and O2 passed. This is portable ABI evidence, not Atto compiler adoption.
+
+Run the separate generated-source smoke test with an independently built trusted Rust/Wasm compiler: `ATTOC=/absolute/path/to/attoc node conformance/generated_atto.mjs`. Rust generates a complete metadata-only .atto program, the compiler produces actual Wasm, and the harness checks an import-free module, result 50, panic_code 0 and artifact hashes. It fails if the compiler is absent. This harness has not been executed on an actual Atto compiler here; it does not record runtime events or establish profiling parity.
+
+## Actual cross-runtime byte transfer
+
+Clang 17 compiles the existing freestanding C reference to Wasm (O0/O2); Node 22 copies actual guest bytes unchanged to a 256-byte fixture; an independent JVM reader validates fields, unsigned bit patterns and schema constraints. Executed locally in default JVM mode and interpreter mode: 4/4 executions, 16 record validations and 232 malformed-record rejections (58 per execution). Both optimization levels emitted identical bytes, SHA-256 7fed63f18adf52cddf6ce34fbc9acc20ce557476ccbfe4583d1793719740f485. This does not execute the Rust decoder or an Atto compiler/runtime. The Java reader is a fixture-only reference, not a production ingestion API. No native hook or guest profiling parity claim.
+
+## Native sample relocation pilot
+
+A normalized file-backed executable mapping carries run, process incarnation, mapping generation and image digest; its sequence lifetime and runtime address interval are half-open. The adapter derives a file offset, finds exactly one executable file-backed segment, then subtracts the declared link base. Padding is unknown; stale identity, ambiguous matches, overflow, out-of-lifetime observations and zero weight fail closed. The producer must independently validate ELF headers, image hashes, executable mapping events and sequence provenance. No raw perf/ELF parser, live stack capture, JIT symbolization or source-map authenticity claim. This is complementary to #2 session admission and #3 registry/probe census. Independent connector JavaScript interval model versus enumerated byte oracle: 46,080 cases, 3,504 mapped, 4,176 unknown, 38,400 invalid; all matched. Equivalent Rust regression authored, not executed.
+
+Independent Linux C fixture: GCC and Clang, each PIE and non-PIE, O2 + UBSan, four executed successes. The fixture checks actual own-process executable mapping file offsets against the dynamic loader's independently obtained linked address. It reports no raw addresses. Exact tested fixture blob 7a2b7025664ee3aadd8cbc94c2ca9e7a801c3941. Not a Rust adapter execution or live perf sampling receipt.
