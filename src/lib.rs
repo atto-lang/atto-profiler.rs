@@ -118,3 +118,6 @@ pub mod concurrent;
 
 #[cfg(feature = "std")]
 pub mod linux_proc;
+
+#[cfg(feature = "std")]
+pub mod retained;
