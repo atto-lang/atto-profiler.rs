@@ -62,3 +62,5 @@ jobs:
             cargo run --locked --quiet --example verify_abi_transfer -- "/tmp/atto-transfer-$opt.bin"
             cargo run --locked --quiet --release --example verify_abi_transfer -- "/tmp/atto-transfer-$opt.bin"
           done
+      - name: Shared scalar policy vector oracle (reference only)
+        run: node conformance/perf_policy_vectors.mjs
