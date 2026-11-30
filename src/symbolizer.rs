@@ -95,3 +95,82 @@ pub fn parse_sample(row: &str) -> Result<Sample, MapError> {
     }
     Ok(Sample { image: digest, offset, weight })
 }
+
+/// Identity of one executable mapping in one process incarnation.
+/// The collector must independently bind this to image bytes and mapping events.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MappingKey {
+    pub run: [u8; 16],
+    pub process: u64,
+    pub incarnation: u64,
+    pub generation: u64,
+    pub image: Digest,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Mapping {
+    pub key: MappingKey,
+    pub start: u64,
+    pub end: u64,
+    pub file_offset: u64,
+    pub first_sequence: u64,
+    pub end_sequence: u64,
+}
+
+/// Normalized file-backed executable PT_LOAD segment, not a raw ELF parser.
+/// Page padding and non-file-backed bytes are not symbolized.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExecutableSegment {
+    pub file_offset: u64,
+    pub file_size: u64,
+    pub linked_address: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AddressSample {
+    pub key: MappingKey,
+    pub sequence: u64,
+    pub ip: u64,
+    pub weight: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RelocationError {
+    Identity, Mapping, Lifetime, Address, Segment, Ambiguous, Overflow, Weight, Budget,
+}
+
+/// Translate a captured runtime instruction pointer to image-relative linked
+/// address using independently validated mapping metadata. No nearest-symbol
+/// fallback; no cross-process/epoch attribution; no ASLR guessing.
+pub fn relocate(mapping: Mapping, segments: &[ExecutableSegment], link_base: u64,
+    sample: AddressSample) -> Result<Option<Sample>, RelocationError> {
+    use RelocationError::*;
+    let key = mapping.key;
+    if key != sample.key || key.run == [0;16] || key.process == 0
+        || key.incarnation == 0 || key.generation == 0 || key.image == [0;32] {
+        return Err(Identity);
+    }
+    let size = mapping.end.checked_sub(mapping.start).filter(|&n| n != 0)
+        .ok_or(Mapping)?;
+    mapping.file_offset.checked_add(size).ok_or(Overflow)?;
+    if mapping.first_sequence >= mapping.end_sequence { return Err(Mapping); }
+    if sample.sequence < mapping.first_sequence || sample.sequence >= mapping.end_sequence {
+        return Err(Lifetime);
+    }
+    if sample.ip < mapping.start || sample.ip >= mapping.end { return Err(Address); }
+    if sample.weight == 0 { return Err(Weight); }
+    if segments.len() > 4096 { return Err(Budget); }
+    let file = mapping.file_offset.checked_add(sample.ip - mapping.start).ok_or(Overflow)?;
+    let mut resolved = None;
+    for segment in segments {
+        if segment.file_size == 0 || segment.linked_address < link_base { return Err(Segment); }
+        let end = segment.file_offset.checked_add(segment.file_size).ok_or(Overflow)?;
+        segment.linked_address.checked_add(segment.file_size).ok_or(Overflow)?;
+        if file >= segment.file_offset && file < end {
+            if resolved.is_some() { return Err(Ambiguous); }
+            let linked = segment.linked_address.checked_add(file - segment.file_offset).ok_or(Overflow)?;
+            resolved = Some(Sample { image: key.image, offset: linked - link_base, weight: sample.weight });
+        }
+    }
+    Ok(resolved)
+}
