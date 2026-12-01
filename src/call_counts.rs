@@ -19,6 +19,8 @@ pub struct Row {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error { Identity, Inventory, Conservation, Saturation, Order, Regressed }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Precision { Exact, LowerBound }
 #[derive(Clone, Copy, Debug)]
 pub struct Snapshot<'a> {
     pub binding: Binding,
@@ -49,17 +51,35 @@ impl Snapshot<'_> {
         }
         Ok(())
     }
+    /// Validate monotone progression of every site, including saturated rows.
+    /// LowerBound does not certify an exact delta. A reset or missing observation
+    /// between snapshots cannot be detected from matching declared counters.
+    pub fn progress(&self, prior: &Snapshot<'_>, expected: &Binding,
+                    sites: usize) -> Result<Precision, Error> {
+        self.validate(expected, sites)?;
+        prior.validate(expected, sites)?;
+        if self.ordinal <= prior.ordinal { return Err(Error::Order); }
+        let mut precision = Precision::Exact;
+        for (a,b) in self.rows.iter().zip(prior.rows) {
+            if a.entered < b.entered || a.normal < b.normal || a.exceptional < b.exceptional
+                || (b.saturated && !a.saturated) {
+                return Err(Error::Regressed);
+            }
+            if a.saturated || b.saturated { precision = Precision::LowerBound; }
+        }
+        Ok(precision)
+    }
+
     /// Exact differences only for a single non-resetting instance and
     /// strictly ordered, quiescent, lossless observations.
     pub fn exact_delta(&self, prior: &Snapshot<'_>, expected: &Binding,
                        sites: usize, site: u32) -> Result<Row, Error> {
-        self.validate(expected, sites)?;
-        prior.validate(expected, sites)?;
-        if self.ordinal <= prior.ordinal { return Err(Error::Order); }
+        if self.progress(prior, expected, sites)? != Precision::Exact {
+            return Err(Error::Saturation);
+        }
         if site == 0 || site as usize > sites { return Err(Error::Inventory); }
         let mut delta = None;
         for (a,b) in self.rows.iter().zip(prior.rows) {
-            if a.saturated || b.saturated { return Err(Error::Saturation); }
             let row = Row {
                 site: a.site,
                 entered: a.entered.checked_sub(b.entered).ok_or(Error::Regressed)?,

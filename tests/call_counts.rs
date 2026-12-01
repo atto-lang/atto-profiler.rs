@@ -43,3 +43,22 @@ fn any_other_site_regression_invalidates_requested_delta(){
  let b=[row(1,1,1,0,false),row(2,1,1,0,false)];
  assert_eq!(snap(&b,2).exact_delta(&snap(&a,1),&binding(),2,1),Err(Error::Regressed));
 }
+
+#[test]
+fn saturated_progress_is_lower_bound_and_cannot_clear_or_regress() {
+ use atto_profiler::call_counts::Precision;
+ let m=u32::MAX;
+ let a=[row(1,m,m,0,false),row(2,0,0,0,false)];
+ let b=[row(1,m,m,0,true),row(2,1,1,0,false)];
+ let c=[row(1,m,m,2,true),row(2,2,2,0,false)];
+ assert_eq!(snap(&a,2).progress(&snap(&a,1),&binding(),2),Ok(Precision::Exact));
+ assert_eq!(snap(&b,2).progress(&snap(&a,1),&binding(),2),Ok(Precision::LowerBound));
+ assert_eq!(snap(&c,3).progress(&snap(&b,2),&binding(),2),Ok(Precision::LowerBound));
+ assert_eq!(snap(&c,3).exact_delta(&snap(&b,2),&binding(),2,2),Err(Error::Saturation));
+ assert_eq!(snap(&b,4).progress(&snap(&c,3),&binding(),2),Err(Error::Regressed));
+ let cleared=[row(1,m,m,0,false),row(2,1,1,0,false)];
+ assert_eq!(snap(&cleared,3).progress(&snap(&b,2),&binding(),2),Err(Error::Regressed));
+ let other_regressed=[row(1,m,m,2,true),row(2,0,0,0,false)];
+ assert_eq!(snap(&other_regressed,3).progress(&snap(&b,2),&binding(),2),Err(Error::Regressed));
+ assert_eq!(snap(&c,2).progress(&snap(&b,2),&binding(),2),Err(Error::Order));
+}
