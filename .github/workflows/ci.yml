@@ -31,6 +31,41 @@ jobs:
           javac -Xlint:all -Werror -d /tmp/atto-abi-jvm conformance/AbiGolden.java
           java -cp /tmp/atto-abi-jvm AbiGolden
           java -Xint -cp /tmp/atto-abi-jvm AbiGolden
+      - name: Independent Wasm ABI golden vectors
+        run: |
+          for opt in O0 O2; do
+            clang --target=wasm32 -std=c11 -Wall -Wextra -Werror "-$opt" -ffreestanding -fno-builtin -nostdlib -Wl,--no-entry -Wl,--export=emit_record -Wl,--export-memory conformance/abi_wasm.c -o /tmp/atto-abi.wasm
+            node conformance/abi_wasm.mjs /tmp/atto-abi.wasm
+          done
+      - name: Actual Wasm to JVM binary transfer
+        run: |
+          javac -Xlint:all -Werror -d /tmp/atto-abi-jvm conformance/AbiTransfer.java
+          for opt in O0 O2; do
+            clang --target=wasm32 -std=c11 -Wall -Wextra -Werror "-$opt" -ffreestanding -fno-builtin -nostdlib -Wl,--no-entry -Wl,--export=emit_record -Wl,--export-memory conformance/abi_wasm.c -o /tmp/atto-transfer.wasm
+            node conformance/abi_transfer.mjs /tmp/atto-transfer.wasm "/tmp/atto-transfer-$opt.bin"
+            java -cp /tmp/atto-abi-jvm AbiTransfer "/tmp/atto-transfer-$opt.bin"
+            java -Xint -cp /tmp/atto-abi-jvm AbiTransfer "/tmp/atto-transfer-$opt.bin"
+          done
+          cmp /tmp/atto-transfer-O0.bin /tmp/atto-transfer-O2.bin
+      - name: Independent native executable relocation oracle
+        run: |
+          for cc in gcc clang; do
+            for mode in pie exec; do
+              if [ "$mode" = pie ]; then flags=(-fPIE -pie); else flags=(-fno-pie -no-pie); fi
+              "$cc" -std=c11 -Wall -Wextra -Werror -O2 -fsanitize=undefined "${flags[@]}" conformance/elf_self.c -o /tmp/atto-elf-self
+              /tmp/atto-elf-self
+            done
+          done
+      - name: Actual Wasm to Rust codec and allocation ledger
+        run: |
+          for opt in O0 O2; do
+            cargo run --locked --quiet --example verify_abi_transfer -- "/tmp/atto-transfer-$opt.bin"
+            cargo run --locked --quiet --release --example verify_abi_transfer -- "/tmp/atto-transfer-$opt.bin"
+          done
+      - name: Shared scalar policy vector oracle (reference only)
+        run: node conformance/perf_policy_vectors.mjs
+      - name: Bounded sampling algorithm differential (reference only)
+        run: node conformance/sampling_equivalence.mjs
       - name: Independent fixed-storage reference
         run: |
           set -euo pipefail

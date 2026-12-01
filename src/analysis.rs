@@ -60,6 +60,8 @@ impl HappensBefore {
 
     /// A candidate conflicting unordered pair, not a confirmed race.
     /// Missing synchronization evidence prevents a negative conclusion.
+    /// Actor identity is attribution only; it does not establish serialization.
+    /// Explicit verified program-order or synchronization edges are required.
     pub fn candidate(&self, a: Access, b: Access, complete: bool) -> Result<bool, AnalysisError> {
         let end_a = a.offset.checked_add(a.bytes).ok_or(AnalysisError::InvalidAccess)?;
         let end_b = b.offset.checked_add(b.bytes).ok_or(AnalysisError::InvalidAccess)?;
@@ -72,7 +74,7 @@ impl HappensBefore {
         if !complete {
             return Err(AnalysisError::Incomplete);
         }
-        Ok(a.actor != b.actor && a.allocation == b.allocation && a.generation == b.generation
+        Ok(a.allocation == b.allocation && a.generation == b.generation
             && a.offset < end_b && b.offset < end_a && (a.write || b.write)
             && !(a.atomic && b.atomic) && !self.reach[a.event][b.event]
             && !self.reach[b.event][a.event])

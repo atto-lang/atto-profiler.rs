@@ -119,4 +119,17 @@ pub mod concurrent;
 #[cfg(feature = "std")]
 pub mod linux_proc;
 
+#[cfg(feature = "std")]
+pub mod retained;
+
+#[cfg(feature = "std")]
+pub mod perf_adapter;
+
+pub mod session;
+
+#[cfg(feature = "std")]
+pub mod actor_latency;
+
+pub mod span_clock;
+
 pub mod owner_capture;
