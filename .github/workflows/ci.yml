@@ -75,3 +75,12 @@ jobs:
         run: node conformance/perf_policy_vectors.mjs
       - name: Bounded sampling algorithm differential (reference only)
         run: node conformance/sampling_equivalence.mjs
+      - name: Independent fixed-storage reference
+        run: |
+          set -euo pipefail
+          for compiler in gcc clang; do
+            for opt in -O0 -O2; do
+              "$compiler" -std=c11 -Wall -Wextra -Werror "$opt" -fsanitize=undefined conformance/owner_capture.c -o /tmp/atto-owner-capture
+              /tmp/atto-owner-capture
+            done
+          done

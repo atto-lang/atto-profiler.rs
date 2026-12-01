@@ -1,0 +1,34 @@
+name: Checkout receipt negative controls
+on:
+  pull_request:
+    paths:
+      - conformance/verify-checkout.sh
+      - conformance/test-verify-checkout.sh
+      - .github/workflows/checkout-receipt-regression.yml
+  push:
+    branches: [main]
+    paths:
+      - conformance/verify-checkout.sh
+      - conformance/test-verify-checkout.sh
+      - .github/workflows/checkout-receipt-regression.yml
+permissions:
+  contents: read
+jobs:
+  verify-receipts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+      - name: Verify integration checkout identity
+        env:
+          RUN_EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: bash conformance/verify-checkout.sh "$RUN_EVENT" "$RUN_SHA" "$PR_HEAD" "$PR_BASE"
+      - name: Execute synthetic positive and negative Git cases
+        run: bash conformance/test-verify-checkout.sh
