@@ -1,0 +1,64 @@
+name: profiler-foundation
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: rustc --version && cargo --version
+      - run: cargo test --locked
+      - run: cargo test --locked --release
+      - run: cargo check --locked --no-default-features
+      - name: Independent C ABI golden vector
+        run: |
+          for compiler in gcc clang; do
+            for opt in -O1 -O2; do
+              "$compiler" -std=c11 -Wall -Wextra -Werror "$opt" -fsanitize=undefined conformance/abi_golden.c -o /tmp/atto-abi-golden
+              /tmp/atto-abi-golden
+            done
+          done
+      - name: Independent JVM ABI golden vector
+        run: |
+          javac -version
+          javac -Xlint:all -Werror -d /tmp/atto-abi-jvm conformance/AbiGolden.java
+          java -cp /tmp/atto-abi-jvm AbiGolden
+          java -Xint -cp /tmp/atto-abi-jvm AbiGolden
+      - name: Independent Wasm ABI golden vectors
+        run: |
+          for opt in O0 O2; do
+            clang --target=wasm32 -std=c11 -Wall -Wextra -Werror "-$opt" -ffreestanding -fno-builtin -nostdlib -Wl,--no-entry -Wl,--export=emit_record -Wl,--export-memory conformance/abi_wasm.c -o /tmp/atto-abi.wasm
+            node conformance/abi_wasm.mjs /tmp/atto-abi.wasm
+          done
+      - name: Actual Wasm to JVM binary transfer
+        run: |
+          javac -Xlint:all -Werror -d /tmp/atto-abi-jvm conformance/AbiTransfer.java
+          for opt in O0 O2; do
+            clang --target=wasm32 -std=c11 -Wall -Wextra -Werror "-$opt" -ffreestanding -fno-builtin -nostdlib -Wl,--no-entry -Wl,--export=emit_record -Wl,--export-memory conformance/abi_wasm.c -o /tmp/atto-transfer.wasm
+            node conformance/abi_transfer.mjs /tmp/atto-transfer.wasm "/tmp/atto-transfer-$opt.bin"
+            java -cp /tmp/atto-abi-jvm AbiTransfer "/tmp/atto-transfer-$opt.bin"
+            java -Xint -cp /tmp/atto-abi-jvm AbiTransfer "/tmp/atto-transfer-$opt.bin"
+          done
+          cmp /tmp/atto-transfer-O0.bin /tmp/atto-transfer-O2.bin
+      - name: Independent native executable relocation oracle
+        run: |
+          for cc in gcc clang; do
+            for mode in pie exec; do
+              if [ "$mode" = pie ]; then flags=(-fPIE -pie); else flags=(-fno-pie -no-pie); fi
+              "$cc" -std=c11 -Wall -Wextra -Werror -O2 -fsanitize=undefined "${flags[@]}" conformance/elf_self.c -o /tmp/atto-elf-self
+              /tmp/atto-elf-self
+            done
+          done
+      - name: Actual Wasm to Rust codec and allocation ledger
+        run: |
+          for opt in O0 O2; do
+            cargo run --locked --quiet --example verify_abi_transfer -- "/tmp/atto-transfer-$opt.bin"
+            cargo run --locked --quiet --release --example verify_abi_transfer -- "/tmp/atto-transfer-$opt.bin"
+          done
