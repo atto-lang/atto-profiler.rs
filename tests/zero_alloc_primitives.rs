@@ -93,11 +93,13 @@ fn recorder_codec_and_decoder_do_not_call_rust_global_allocator() {
     assert!(no_alloc("reject malformed record", || Record::decode(&bytes[..SIZE-1])).is_err());
 
     let mut slots = [[0xA5;SIZE];1];
-    let mut disabled = no_alloc("disabled capture construction", || Capture::new(&mut slots,1,false)).unwrap();
+    let storage = &mut slots;
+    let mut disabled = no_alloc("disabled capture construction", move || Capture::new(storage,1,false)).unwrap();
     assert_eq!(no_alloc("disabled capture", || disabled.try_record(|| panic!("disabled factory invoked"))),Outcome::Disabled);
     let (receipt, prefix) = no_alloc("disabled export", || disabled.finish());
     assert!(!receipt.enabled && prefix.is_empty());
-    let mut capture = no_alloc("enabled capture construction", || Capture::new(&mut slots,1,true)).unwrap();
+    let storage = &mut slots;
+    let mut capture = no_alloc("enabled capture construction", move || Capture::new(storage,1,true)).unwrap();
     let mut wrong = record(); wrong.stream=2;
     assert_eq!(no_alloc("invalid capture", || capture.try_record(|| wrong)),Outcome::Invalid);
     assert_eq!(no_alloc("admitted capture", || capture.try_record(record)),Outcome::Recorded);
