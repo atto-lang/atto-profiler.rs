@@ -1,0 +1,30 @@
+name: Four-producer abstract recorder model
+on:
+  pull_request:
+    paths:
+      - 'formal/recorder_reservation_model.mjs'
+      - 'src/concurrent.rs'
+      - '.github/workflows/recorder-reservation-model.yml'
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  abstract-recorder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exact integration checkout and model identity
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git rev-parse HEAD 'HEAD^{tree}'
+          git hash-object formal/recorder_reservation_model.mjs src/concurrent.rs
+      - name: Check abstract sequentially consistent model and negative controls
+        run: |
+          node --version
+          node formal/recorder_reservation_model.mjs
