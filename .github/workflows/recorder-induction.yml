@@ -1,0 +1,38 @@
+name: Parameterized recorder induction
+on:
+  pull_request:
+    paths:
+      - 'formal/recorder_induction.smt2'
+      - 'src/concurrent.rs'
+      - '.github/workflows/recorder-induction.yml'
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  recorder-induction:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify integration identity
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git rev-parse HEAD 'HEAD^{tree}'
+          git hash-object formal/recorder_induction.smt2 src/concurrent.rs
+      - name: Install solver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y z3
+          z3 --version
+      - name: Verify all obligations and negative controls
+        run: |
+          set -euo pipefail
+          z3 -T:30 -smt2 formal/recorder_induction.smt2 > /tmp/recorder-induction.log
+          cat /tmp/recorder-induction.log
+          printf '%s\n' unsat unsat unsat unsat unsat unsat sat sat sat > /tmp/expected
+          diff -u /tmp/expected /tmp/recorder-induction.log

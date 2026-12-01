@@ -1,0 +1,35 @@
+name: Parameterized abstract recorder invariants
+on:
+  pull_request:
+    paths:
+      - 'formal/recorder_inductive.smt2'
+      - 'src/concurrent.rs'
+      - '.github/workflows/recorder-inductive.yml'
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  recorder-inductive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact integration checkout
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git rev-parse HEAD 'HEAD^{tree}'
+          git hash-object formal/recorder_inductive.smt2 src/concurrent.rs
+      - name: Install solver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y z3
+          z3 --version
+      - name: Check seven invariants and three witnesses
+        run: |
+          z3 -smt2 formal/recorder_inductive.smt2 | tee /tmp/recorder-inductive.txt
+          printf '%s\n' unsat unsat unsat unsat unsat unsat unsat sat sat sat | diff - /tmp/recorder-inductive.txt
