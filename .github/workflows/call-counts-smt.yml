@@ -1,0 +1,44 @@
+name: Quiescent call-count symbolic arithmetic
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  call-counts-smt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify proof source checkout
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git rev-parse HEAD 'HEAD^{tree}'
+          git hash-object formal/call_counts.smt2
+          git hash-object src/call_counts.rs
+      - name: Install symbolic solver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y z3
+          z3 -version
+      - name: Check five invariants and three mutation witnesses
+        run: |
+          set -euo pipefail
+          z3 -T:30 -smt2 formal/call_counts.smt2 > /tmp/atto-count-smt.out
+          cat /tmp/atto-count-smt.out
+          printf '%s\n' unsat unsat unsat unsat unsat sat sat sat > /tmp/atto-count-smt.expected
+          diff -u /tmp/atto-count-smt.expected /tmp/atto-count-smt.out
+      - name: Check full-width counter arithmetic
+        run: |
+          set -euo pipefail
+          git hash-object formal/call_counts_bv.smt2
+          z3 -T:30 -smt2 formal/call_counts_bv.smt2 > /tmp/atto-count-bv.out
+          cat /tmp/atto-count-bv.out
+          printf '%s\n' unsat unsat unsat unsat sat sat > /tmp/atto-count-bv.expected
+          diff -u /tmp/atto-count-bv.expected /tmp/atto-count-bv.out
