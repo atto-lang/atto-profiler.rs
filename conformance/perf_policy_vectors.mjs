@@ -38,7 +38,7 @@ for(const [i,line] of rows.entries()){
  const bad=typeof result==='boolean'?(result?'!'+call:call):call+' != '+want;
  bodies.push('  if '+bad+' then return '+(i+1)+'; fi');
 }
-assert.equal(rows.length,41);
+assert.equal(rows.length,53);
 // Compiler consumers may adapt only the test-driver syntax and use their
 // original policy implementations. The first failed case returns its row.
 if(process.argv.includes('--emit-atto')){
