@@ -42,3 +42,13 @@ jobs:
           cat /tmp/atto-count-bv.out
           printf '%s\n' unsat unsat unsat unsat sat sat > /tmp/atto-count-bv.expected
           diff -u /tmp/atto-count-bv.expected /tmp/atto-count-bv.out
+      - name: Check full-capacity frame geometry and commit invariant
+        run: |
+          set -euo pipefail
+          git hash-object formal/frame_geometry.smt2
+          z3 -T:30 -smt2 formal/frame_geometry.smt2 > /tmp/atto-frame-geometry.out
+          cat /tmp/atto-frame-geometry.out
+          printf '%s\n' unsat unsat unsat unsat unsat unsat sat sat > /tmp/atto-frame-geometry.expected
+          diff -u /tmp/atto-frame-geometry.expected /tmp/atto-frame-geometry.out
+      - name: Execute all inventory sizes and maximum-frame negative controls
+        run: cargo test --locked --test frame_capacity
