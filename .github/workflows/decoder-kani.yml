@@ -9,6 +9,10 @@ jobs:
   decoder-kani:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        harness: [canonical_header_full_width_rows, valid_two_row_success_nonvacuous, arbitrary_frame_admission_and_transaction]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -29,8 +33,6 @@ jobs:
           cargo kani setup
           cargo kani --version
       - name: Model check actual decoder with unwinding assertions enabled
-        run: |
-          set -euo pipefail
-          for harness in arbitrary_frame_admission_and_transaction canonical_header_full_width_rows valid_two_row_success_nonvacuous; do
-            cargo kani --tests --harness "$harness"
-          done
+        env:
+          HARNESS: ${{ matrix.harness }}
+        run: cargo kani --tests --harness "$HARNESS"
