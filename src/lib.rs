@@ -131,3 +131,5 @@ pub mod session;
 pub mod actor_latency;
 
 pub mod span_clock;
+
+pub mod call_counts;
