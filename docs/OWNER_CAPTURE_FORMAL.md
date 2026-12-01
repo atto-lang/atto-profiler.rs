@@ -1,0 +1,5 @@
+# Owner capture transition proof
+
+The mathematical transition model covers all admitted capacities 0..65536, all u64 loss values, and arbitrary symbolic slot contents. Six UNSAT queries establish capacity/loss bounds, append and prefix preservation, unrelated-slot preservation, disabled-state identity, rejection behavior and sticky loss. Two SAT negative controls witness unsafe weakened capacity and loss-reset rules. Induction starts at len=lost=0 and assumes each callback returns normally, with its validity abstracted as a Boolean. This is not Rust refinement, encoded-byte correctness, a callback effect proof, or concurrent behavior.
+
+Local Z3 C API execution returned six UNSAT then two SAT, with exact proof blob c5d996bf36d450290ec2e426e615adb6669ec541. CI checks the complete ordered result, rejects solver failures/unknowns, and logs tested tree and implementation blob. Existing Rust and C tests remain required. Complementary to the call-count arithmetic and decoder proofs and the multi-producer Loom investigation.
