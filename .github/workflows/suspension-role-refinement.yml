@@ -29,3 +29,14 @@ jobs:
           cargo test --locked --test suspension_role_refinement -- --nocapture
           cargo test --locked --release --test suspension_role_refinement -- --nocapture
           cargo test --locked --no-default-features --test suspension_role_refinement -- --nocapture
+      - name: Verify full-width timing arithmetic and mutation witnesses
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y z3
+          z3 --version
+          git hash-object formal/suspension_role_width.smt2
+          test "$(git hash-object formal/suspension_role_width.smt2)" = 128eadbb5b63903986ec175e8f368f7507e319a3
+          z3 -smt2 formal/suspension_role_width.smt2 | tee /tmp/suspension-role-solver.txt
+          printf '%s\n' unsat unsat unsat sat sat sat > /tmp/suspension-role-expected.txt
+          diff -u /tmp/suspension-role-expected.txt /tmp/suspension-role-solver.txt
