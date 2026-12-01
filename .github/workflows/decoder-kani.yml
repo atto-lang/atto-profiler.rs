@@ -1,0 +1,38 @@
+name: Call-count Rust decoder bounded verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  decoder-kani:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        harness: [canonical_header_full_width_rows, valid_two_row_success_nonvacuous, partition_one_row_length, partition_two_row_length, partition_truncated_header, partition_noncanonical_length]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact source and implementation blob
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git rev-parse HEAD 'HEAD^{tree}'
+          git hash-object src/call_counts.rs tests/decoder_contract.rs
+      - name: Execute ordinary regression
+        run: cargo test --locked --test decoder_contract
+      - name: Install pinned Kani verifier
+        run: |
+          cargo install --locked kani-verifier --version 0.68.0
+          cargo kani setup
+          cargo kani --version
+      - name: Model check actual decoder with unwinding assertions enabled
+        env:
+          HARNESS: ${{ matrix.harness }}
+        run: cargo kani -Z unstable-options --tests --harness "$HARNESS" --cbmc-args --unwindset memcmp.0:72
