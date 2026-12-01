@@ -140,3 +140,5 @@ pub mod span_clock;
 pub mod call_counts;
 
 pub mod owner_capture;
+
+pub mod suspension_timing;
