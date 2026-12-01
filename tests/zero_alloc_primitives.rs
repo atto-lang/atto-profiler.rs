@@ -84,7 +84,11 @@ fn recorder_codec_and_decoder_do_not_call_rust_global_allocator() {
     let ev = Event::CpuSample {scope: Scope::Guest, site: 1};
     let (first, second, dropped, observed) = no_alloc("owner recorder", || {
         let mut r = Recorder::<1>::new();
-        (r.record(ev), r.record(ev), r.dropped(), r.events().next())
+        let first = r.record(ev);
+        let second = r.record(ev);
+        let dropped = r.dropped();
+        let observed = r.events().next();
+        (first, second, dropped, observed)
     });
     assert_eq!((first,second,dropped,observed),(true,false,1,Some(ev)));
 
