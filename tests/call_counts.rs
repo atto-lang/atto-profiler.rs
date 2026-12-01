@@ -76,3 +76,44 @@ fn reject_impossible_saturation_when_both_exit_counts_are_exact(){
   assert_eq!(snap(&[row(1,max,normal,exceptional,true)],1).validate(&binding(),1),Ok(()));
  }
 }
+
+#[test]
+fn canonical_js_frame_and_transactional_negative_checks() {
+ use atto_profiler::call_counts::{decode_frame,FrameError};
+ // Shared golden: two quiescent function rows after six calls, ordinal 1.
+ let bytes: [u8;64] = [
+    65,84,84,79,67,67,48,49, 2,0,0,0, 0,0,0,0, 1,0,0,0,0,0,0,0,
+    1,0,0,0, 6,0,0,0, 4,0,0,0, 2,0,0,0, 0,0,0,0,
+    2,0,0,0, 6,0,0,0, 3,0,0,0, 3,0,0,0, 0,0,0,0,
+ ];
+ let sentinel=row(99,99,99,99,true);
+ let mut out=[sentinel;3];
+ let snap=decode_frame(&bytes,binding(),&binding(),2,&mut out).unwrap();
+ assert_eq!(snap.ordinal,1);
+ assert_eq!(snap.rows,&[row(1,6,4,2,false),row(2,6,3,3,false)]);
+ assert_eq!(out[2],sentinel);
+ for len in 0..bytes.len() {
+    let mut out=[sentinel;3];
+    assert!(decode_frame(&bytes[..len],binding(),&binding(),2,&mut out).is_err());
+    assert_eq!(out,[sentinel;3]);
+ }
+ for (offset,val,err) in [(0,0,FrameError::Header),(12,1,FrameError::Header),
+   (60,2,FrameError::Flags),(63,1,FrameError::Flags),
+   (44,1,FrameError::Admission(Error::Inventory)),
+   (52,4,FrameError::Admission(Error::Conservation))] {
+    let mut bad=bytes; bad[offset]=val;
+    let mut out=[sentinel;3];
+    assert_eq!(decode_frame(&bad,binding(),&binding(),2,&mut out).unwrap_err(),err);
+    assert_eq!(out,[sentinel;3]);
+ }
+ let mut out=[sentinel;1];
+ assert_eq!(decode_frame(&bytes,binding(),&binding(),2,&mut out).unwrap_err(),FrameError::Output);
+ assert_eq!(out,[sentinel;1]);
+ let mut other=binding();other.instance=[11;16];
+ let mut out=[sentinel;2];
+ assert_eq!(decode_frame(&bytes,other,&binding(),2,&mut out).unwrap_err(),FrameError::Admission(Error::Identity));
+ assert_eq!(out,[sentinel;2]);
+ let mut extra=bytes.to_vec();extra.push(0);
+ assert_eq!(decode_frame(&extra,binding(),&binding(),2,&mut out).unwrap_err(),FrameError::Length);
+ assert_eq!(out,[sentinel;2]);
+}

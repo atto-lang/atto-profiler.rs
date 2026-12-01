@@ -39,21 +39,7 @@ impl Snapshot<'_> {
             return Err(Error::Inventory);
         }
         for (i, row) in self.rows.iter().enumerate() {
-            if row.site != (i + 1) as u32 { return Err(Error::Inventory); }
-            let completed = u64::from(row.normal) + u64::from(row.exceptional);
-            if row.saturated {
-                // With neither exit counter clipped, the sum is exact.
-                // At exactly MAX entries no increment was dropped.
-                let cap = u64::from(u32::MAX);
-                if row.entered != u32::MAX || completed < cap
-                    || (completed == cap && row.normal != u32::MAX
-                        && row.exceptional != u32::MAX)
-                {
-                    return Err(Error::Saturation);
-                }
-            } else if completed != u64::from(row.entered) {
-                return Err(Error::Conservation);
-            }
+            validate_row(row, (i + 1) as u32)?;
         }
         Ok(())
     }
@@ -100,4 +86,72 @@ impl Snapshot<'_> {
         }
         delta.ok_or(Error::Inventory)
     }
+}
+
+fn validate_row(row: &Row, site: u32) -> Result<(), Error> {
+    if row.site != site { return Err(Error::Inventory); }
+    let completed = u64::from(row.normal) + u64::from(row.exceptional);
+    if row.saturated {
+        // With neither exit counter clipped, the sum is exact.
+        // At exactly MAX entries no increment was dropped.
+        let cap = u64::from(u32::MAX);
+        if row.entered != u32::MAX || completed < cap
+            || (completed == cap && row.normal != u32::MAX
+                && row.exceptional != u32::MAX)
+        {
+            return Err(Error::Saturation);
+        }
+    } else if completed != u64::from(row.entered) {
+        return Err(Error::Conservation);
+    }
+    Ok(())
+}
+
+/// Pilot snapshot frame: distinct from the fixed profiling event ABI.
+/// Header: ASCII ATTOCC01, count:u32 LE, reserved:u32=0, ordinal:u64 LE.
+/// Rows: site/entered/normal/exceptional:u32 LE, saturated:u8, three zero bytes.
+/// External verified binding and inventory are mandatory; the frame alone
+/// does not attest source, artifact, producer, order, loss, or quiescence.
+pub const FRAME_HEADER: usize = 24;
+pub const FRAME_ROW: usize = 20;
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FrameError { Header, Length, Flags, Output, Admission(Error) }
+
+fn le32(bytes: &[u8]) -> u32 {
+    u32::from_le_bytes([bytes[0],bytes[1],bytes[2],bytes[3]])
+}
+fn decode_row(bytes: &[u8]) -> Result<Row, FrameError> {
+    if bytes[16] > 1 || bytes[17..20] != [0;3] { return Err(FrameError::Flags); }
+    Ok(Row { site: le32(&bytes[0..4]), entered: le32(&bytes[4..8]),
+        normal: le32(&bytes[8..12]), exceptional: le32(&bytes[12..16]),
+        saturated: bytes[16] == 1 })
+}
+
+/// Bounded, allocation-free decoding into caller-owned rows. On any error
+/// the output is untouched. A successful result borrows only the used prefix.
+pub fn decode_frame<'a>(bytes: &[u8], binding: Binding, expected: &Binding,
+                        sites: usize, out: &'a mut [Row])
+                        -> Result<Snapshot<'a>, FrameError> {
+    if bytes.len() < FRAME_HEADER || &bytes[..8] != b"ATTOCC01"
+        || bytes[12..16] != [0;4] { return Err(FrameError::Header); }
+    let count = le32(&bytes[8..12]);
+    if count == 0 || count > MAX_SITES as u32 || count as usize != sites {
+        return Err(FrameError::Admission(Error::Inventory));
+    }
+    if bytes.len() != FRAME_HEADER + sites * FRAME_ROW { return Err(FrameError::Length); }
+    if out.len() < sites { return Err(FrameError::Output); }
+    if binding != *expected || !expected.build.valid() || expected.run == [0;16]
+        || expected.instance == [0;16] { return Err(FrameError::Admission(Error::Identity)); }
+    let ordinal = u64::from_le_bytes(bytes[16..24].try_into().map_err(|_| FrameError::Header)?);
+    let rows = &bytes[FRAME_HEADER..];
+    // Validate every row before publishing any output. Immutable bytes cannot
+    // change between passes in safe Rust.
+    for (i, chunk) in rows.chunks_exact(FRAME_ROW).enumerate() {
+        let row = decode_row(chunk)?;
+        validate_row(&row, (i+1) as u32).map_err(FrameError::Admission)?;
+    }
+    for (slot, chunk) in out[..sites].iter_mut().zip(rows.chunks_exact(FRAME_ROW)) {
+        *slot = decode_row(chunk)?;
+    }
+    Ok(Snapshot { binding, ordinal, rows: &out[..sites] })
 }
