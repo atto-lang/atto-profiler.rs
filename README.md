@@ -16,3 +16,15 @@ The proposed commands atto profile, atto test --fuzz and atto test --race belong
 ## Additional reference components
 
 Candidate 64-byte ABI codec, single-stream allocation generation ledger, fixed-capacity multi-producer recording on supported atomic targets, normalized sample symbolization, deterministic build-time Atto metadata generation, and bounded race/outlier reference analysis. Linux self-procfs counters provide raw process CPU ticks and memory metadata; they are not a live perf stack collector. See [ABI design and parity gates](docs/ABI_V1.md). Rust tests and actual Atto compiler producers remain unqualified until executed.
+
+## Project scope
+
+CPU, memory and runtime profiling, including arenas, actor heaps, ownership transfers and fragmentation.
+
+## First milestone
+
+Attribute an allocation or long-lived arena to its actor and source span.
+
+## Related proposals
+
+This project covers the scope proposed under `atto-memory.rs`.
