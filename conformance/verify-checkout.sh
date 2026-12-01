@@ -8,6 +8,9 @@ actual=$(git rev-parse --verify HEAD)
 actual_tree=$(git rev-parse --verify 'HEAD^{tree}')
 case "$event" in
   pull_request)
+    # Count raw commit headers: a third parent must not masquerade as a PR merge.
+    parent_count=$(git cat-file commit HEAD | awk 'BEGIN {header=1} /^$/ {header=0} header && /^parent / {n++} END {print n+0}')
+    [[ "$parent_count" == 2 ]] || { echo 'PR merge parent count mismatch' >&2; exit 1; }
     [[ $(git rev-parse --verify 'HEAD^1') == "$base" && $(git rev-parse --verify 'HEAD^2') == "$head" ]] || { echo 'PR merge parents mismatch' >&2; exit 1; }
     head_tree=$(git rev-parse --verify "$head^{tree}")
     if [[ "$actual_tree" == "$head_tree" ]]; then mode=head_tree_equal; else mode=integration_tree_only; fi
