@@ -42,7 +42,13 @@ impl Snapshot<'_> {
             if row.site != (i + 1) as u32 { return Err(Error::Inventory); }
             let completed = u64::from(row.normal) + u64::from(row.exceptional);
             if row.saturated {
-                if row.entered != u32::MAX || completed < u64::from(u32::MAX) {
+                // With neither exit counter clipped, the sum is exact.
+                // At exactly MAX entries no increment was dropped.
+                let cap = u64::from(u32::MAX);
+                if row.entered != u32::MAX || completed < cap
+                    || (completed == cap && row.normal != u32::MAX
+                        && row.exceptional != u32::MAX)
+                {
                     return Err(Error::Saturation);
                 }
             } else if completed != u64::from(row.entered) {

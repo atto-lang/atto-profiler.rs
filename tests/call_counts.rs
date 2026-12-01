@@ -62,3 +62,17 @@ fn saturated_progress_is_lower_bound_and_cannot_clear_or_regress() {
  assert_eq!(snap(&other_regressed,3).progress(&snap(&b,2),&binding(),2),Err(Error::Regressed));
  assert_eq!(snap(&c,2).progress(&snap(&b,2),&binding(),2),Err(Error::Order));
 }
+
+#[test]
+fn reject_impossible_saturation_when_both_exit_counts_are_exact(){
+ let max=u32::MAX;
+ for (normal,exceptional) in [(1,max-1),(max-1,1),(max/2,max-max/2)] {
+  assert_eq!(snap(&[row(1,max,normal,exceptional,true)],1).validate(&binding(),1),Err(Error::Saturation));
+  assert_eq!(snap(&[row(1,max,normal,exceptional,false)],1).validate(&binding(),1),Ok(()));
+ }
+ // When either exit counter reaches the cap, a higher underlying
+ // count remains possible, so the declared saturation is consistent.
+ for (normal,exceptional) in [(max,0),(0,max),(max-1,2),(max,max)] {
+  assert_eq!(snap(&[row(1,max,normal,exceptional,true)],1).validate(&binding(),1),Ok(()));
+ }
+}
