@@ -1,7 +1,7 @@
 //! Append-only bounded multi-producer recorder. Requires native atomic support.
 //! Publication order is reservation order, not a global timestamp order.
 use crate::abi::{Record, SIZE};
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use crate::recorder_atomics::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 struct Slot {
     words: [AtomicU64; 8],
@@ -92,7 +92,7 @@ impl<const N: usize> ConcurrentRecorder<N> {
     /// Exclusive borrow prevents safe Rust producers from being active.
     /// No snapshot is returned for an unpublished reservation.
     pub fn snapshot(&mut self, out: &mut [[u8; SIZE]]) -> Result<Snapshot, SnapshotError> {
-        let count = *self.next.get_mut();
+        let count = self.next.load(Ordering::Relaxed);
         if out.len() < count {
             return Err(SnapshotError::OutputTooSmall);
         }
@@ -104,6 +104,6 @@ impl<const N: usize> ConcurrentRecorder<N> {
                 chunk.copy_from_slice(&word.load(Ordering::Relaxed).to_le_bytes());
             }
         }
-        Ok(Snapshot { count, loss: *self.loss.get_mut() })
+        Ok(Snapshot { count, loss: self.loss.load(Ordering::Relaxed) })
     }
 }

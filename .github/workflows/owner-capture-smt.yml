@@ -1,0 +1,35 @@
+name: Owner capture symbolic transition verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  owner-capture-smt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify source identity
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git rev-parse HEAD 'HEAD^{tree}'
+          git hash-object formal/owner_capture_transition.smt2 src/owner_capture.rs
+      - name: Install solver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y z3
+          z3 -version
+      - name: Check six invariants and two negative controls
+        run: |
+          set -euo pipefail
+          z3 -T:30 -smt2 formal/owner_capture_transition.smt2 > /tmp/owner-capture-smt.out
+          cat /tmp/owner-capture-smt.out
+          printf '%s\n' unsat unsat unsat unsat unsat unsat sat sat > /tmp/owner-capture-smt.expected
+          diff -u /tmp/owner-capture-smt.expected /tmp/owner-capture-smt.out

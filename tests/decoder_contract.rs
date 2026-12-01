@@ -74,6 +74,56 @@ mod proof {
         kani::assume(len<=65 && output<=3);
         check(&bytes[..len],sites,output,kani::any(),initial());
     }
+
+    // Partition the previous 0..=65-byte universal harness by length.
+    // No successful frame in this domain has any length other than 44 or 64.
+    // Keep arbitrary header/row bytes, site count, output capacity and binding.
+    #[kani::proof]
+    #[kani::unwind(72)]
+    fn partition_one_row_length() {
+        let bytes:[u8;44]=kani::any();
+        let sites:usize=kani::any();
+        let output:usize=kani::any();
+        kani::assume(output<=3);
+        check(&bytes,sites,output,kani::any(),initial());
+    }
+    #[kani::proof]
+    #[kani::unwind(72)]
+    fn partition_two_row_length() {
+        let bytes:[u8;64]=kani::any();
+        let sites:usize=kani::any();
+        let output:usize=kani::any();
+        kani::assume(output<=3);
+        check(&bytes,sites,output,kani::any(),initial());
+    }
+    fn rejection_only(bytes:&[u8],sites:usize,output:usize,same_binding:bool) {
+        let expected=binding();
+        let mut actual=expected;
+        if !same_binding {actual.instance=[0;16];}
+        let mut rows=initial();
+        assert!(!admissible(bytes,sites,same_binding,output));
+        assert!(decode_frame(bytes,actual,&expected,sites,&mut rows[..output]).is_err());
+        assert_eq!(rows,initial());
+    }
+    #[kani::proof]
+    #[kani::unwind(72)]
+    fn partition_truncated_header() {
+        let bytes:[u8;23]=kani::any();
+        let len:usize=kani::any();
+        let output:usize=kani::any();
+        kani::assume(len<=23 && output<=3);
+        rejection_only(&bytes[..len],kani::any(),output,kani::any());
+    }
+    #[kani::proof]
+    #[kani::unwind(72)]
+    fn partition_noncanonical_length() {
+        let bytes:[u8;65]=kani::any();
+        let len:usize=kani::any();
+        let output:usize=kani::any();
+        kani::assume(len>=24 && len<=65 && len!=44 && len!=64 && output<=3);
+        rejection_only(&bytes[..len],kani::any(),output,kani::any());
+    }
+
     #[kani::proof]
     #[kani::unwind(72)]
     fn canonical_header_full_width_rows() {

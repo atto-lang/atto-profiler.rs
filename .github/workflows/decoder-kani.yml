@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        harness: [canonical_header_full_width_rows, valid_two_row_success_nonvacuous, arbitrary_frame_admission_and_transaction]
+        harness: [canonical_header_full_width_rows, valid_two_row_success_nonvacuous, partition_one_row_length, partition_two_row_length, partition_truncated_header, partition_noncanonical_length]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
