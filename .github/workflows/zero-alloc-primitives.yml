@@ -25,7 +25,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           git rev-parse HEAD 'HEAD^{tree}'
-          git hash-object tests/zero_alloc_primitives.rs src/lib.rs src/abi.rs src/call_counts.rs src/concurrent.rs src/owner_capture.rs
+          git hash-object tests/zero_alloc_primitives.rs src/lib.rs src/abi.rs src/call_counts.rs src/concurrent.rs src/owner_capture.rs src/span_clock.rs
           rustc --version
           cargo --version
       - name: Debug and optimized allocation audit
