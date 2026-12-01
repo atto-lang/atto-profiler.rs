@@ -1,0 +1,15 @@
+{
+  "schema": "atto.call-counts.observed-ci-fixture.v1",
+  "repository": "atto-lang/atto-source.js",
+  "run_id": 46557171113,
+  "job_id": 142335060488,
+  "runner_id": 1000343707,
+  "source_commit": "80cea470c2b81596a4a72c534f5747194b06f816",
+  "source_tree": "2cc72e35accb337636779e067db67d85e79529a9",
+  "kind": "atto_call_counts_frame_pilot",
+  "source_sha256": "c72b1427efe5d7cb90726b4ea2cf2bd0ada11efee338eb4f3faab3fd04578ba7",
+  "artifact_sha256": "9e4f060eb2164db82d1a33bcf04dac19c492b1850eba838112ba2c941517443c",
+  "frame_sha256": "6e1da9faf605410d76861769f7cedaa768107543db546ff768f9643e38057fa6",
+  "hex": "4154544f434330310200000000000000010000000000000001000000060000000400000002000000000000000200000006000000030000000300000000000000",
+  "classification": "OBSERVED_COMPILED_GUEST_LOG_REPLAY_NOT_AUTHENTICATED_TRANSPORT"
+}

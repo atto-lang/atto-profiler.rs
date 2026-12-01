@@ -1,0 +1,39 @@
+name: Reference profiler zero-allocation audit
+on:
+  pull_request:
+    paths:
+      - 'tests/zero_alloc_primitives.rs'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/zero-alloc-primitives.yml'
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  allocator-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify exact integration checkout
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git rev-parse HEAD 'HEAD^{tree}'
+          git hash-object tests/zero_alloc_primitives.rs src/lib.rs src/abi.rs src/call_counts.rs src/concurrent.rs src/owner_capture.rs src/span_clock.rs
+          rustc --version
+          cargo --version
+      - name: Debug and optimized allocation audit
+        run: |
+          cargo test --locked --test zero_alloc_primitives
+          cargo test --locked --release --test zero_alloc_primitives
+      - name: Reference core without default std feature
+        run: |
+          cargo check --locked --no-default-features
+          cargo test --locked --no-default-features --test zero_alloc_primitives
+          cargo test --locked --release --no-default-features --test zero_alloc_primitives
