@@ -84,3 +84,36 @@ jobs:
               /tmp/atto-owner-capture
             done
           done
+      - name: Actual native and Wasm call-count reference transfer
+        run: |
+          set -euo pipefail
+          for cc in gcc clang; do
+            for opt in O0 O2; do
+              "$cc" -std=c11 -Wall -Wextra -Werror "-$opt" -DNATIVE -fsanitize=undefined -fno-sanitize-recover=all conformance/call_counts_reference.c -o /tmp/atto-count-native
+              /tmp/atto-count-native > "/tmp/atto-count-$cc-$opt.bin"
+            done
+          done
+          for opt in O0 O2; do
+            clang --target=wasm32 -std=c11 -Wall -Wextra -Werror "-$opt" -ffreestanding -fno-builtin -nostdlib -Wl,--no-entry -Wl,--export=emit_counts -Wl,--export-memory conformance/call_counts_reference.c -o /tmp/atto-count.wasm
+            node conformance/call_counts_transfer.mjs /tmp/atto-count.wasm "/tmp/atto-count-wasm-$opt.bin"
+          done
+          for f in /tmp/atto-count-*.bin; do
+            cmp /tmp/atto-count-gcc-O0.bin "$f"
+            cargo run --locked --quiet --example verify_call_counts_transfer -- "$f"
+            cargo run --locked --quiet --release --example verify_call_counts_transfer -- "$f"
+          done
+      - name: Verify observed JS compiled-guest replay fixture
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("conformance")
+          receipt = json.loads((root / "js_call_counts_observed.receipt.json").read_text())
+          raw = bytes.fromhex((root / "js_call_counts_observed.hex").read_text())
+          assert len(raw) == 64
+          assert raw.hex() == receipt["hex"]
+          assert hashlib.sha256(raw).hexdigest() == receipt["frame_sha256"]
+          assert receipt["frame_sha256"] == "6e1da9faf605410d76861769f7cedaa768107543db546ff768f9643e38057fa6"
+          PY
+          cargo test --locked --test js_call_counts_replay
+          cargo test --locked --release --test js_call_counts_replay
