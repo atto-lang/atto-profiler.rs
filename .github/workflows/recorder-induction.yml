@@ -31,7 +31,8 @@ jobs:
           z3 --version
       - name: Verify all obligations and negative controls
         run: |
-          z3 -smt2 formal/recorder_induction.smt2 | tee /tmp/recorder-induction.log
-          printf 'unsat\nunsat\nunsat\nunsat\nunsat\nunsat\nsat\nsat\nsat\n' > /tmp/expected
-          grep -E '^(sat|unsat|unknown)$' /tmp/recorder-induction.log > /tmp/actual
-          diff -u /tmp/expected /tmp/actual
+          set -euo pipefail
+          z3 -T:30 -smt2 formal/recorder_induction.smt2 > /tmp/recorder-induction.log
+          cat /tmp/recorder-induction.log
+          printf '%s\n' unsat unsat unsat unsat unsat unsat sat sat sat > /tmp/expected
+          diff -u /tmp/expected /tmp/recorder-induction.log
