@@ -66,3 +66,21 @@ jobs:
         run: node conformance/perf_policy_vectors.mjs
       - name: Bounded sampling algorithm differential (reference only)
         run: node conformance/sampling_equivalence.mjs
+      - name: Actual native and Wasm call-count reference transfer
+        run: |
+          set -euo pipefail
+          for cc in gcc clang; do
+            for opt in O0 O2; do
+              "$cc" -std=c11 -Wall -Wextra -Werror "-$opt" -DNATIVE -fsanitize=undefined -fno-sanitize-recover=all conformance/call_counts_reference.c -o /tmp/atto-count-native
+              /tmp/atto-count-native > "/tmp/atto-count-$cc-$opt.bin"
+            done
+          done
+          for opt in O0 O2; do
+            clang --target=wasm32 -std=c11 -Wall -Wextra -Werror "-$opt" -ffreestanding -fno-builtin -nostdlib -Wl,--no-entry -Wl,--export=emit_counts -Wl,--export-memory conformance/call_counts_reference.c -o /tmp/atto-count.wasm
+            node conformance/call_counts_transfer.mjs /tmp/atto-count.wasm "/tmp/atto-count-wasm-$opt.bin"
+          done
+          for f in /tmp/atto-count-*.bin; do
+            cmp /tmp/atto-count-gcc-O0.bin "$f"
+            cargo run --locked --quiet --example verify_call_counts_transfer -- "$f"
+            cargo run --locked --quiet --release --example verify_call_counts_transfer -- "$f"
+          done
