@@ -28,6 +28,6 @@ jobs:
       - name: Resolve isolated verifier dependencies
         run: |
           cargo generate-lockfile --manifest-path formal/loom-recorder/Cargo.toml
-          sha256sum formal/loom-recorder/Cargo.lock
+          echo '95da524ac57efde7530d205f9ca2b944088a9f304bf2d7b1535e2e8bf202a1db  formal/loom-recorder/Cargo.lock' | sha256sum --check --strict
       - name: Explore bounded Loom schedules
         run: cargo test --locked --release --manifest-path formal/loom-recorder/Cargo.toml -- --nocapture --test-threads=1
