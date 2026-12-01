@@ -84,3 +84,18 @@ jobs:
             cargo run --locked --quiet --example verify_call_counts_transfer -- "$f"
             cargo run --locked --quiet --release --example verify_call_counts_transfer -- "$f"
           done
+      - name: Verify observed JS compiled-guest replay fixture
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("conformance")
+          receipt = json.loads((root / "js_call_counts_observed.receipt.json").read_text())
+          raw = bytes.fromhex((root / "js_call_counts_observed.hex").read_text())
+          assert len(raw) == 64
+          assert raw.hex() == receipt["hex"]
+          assert hashlib.sha256(raw).hexdigest() == receipt["frame_sha256"]
+          assert receipt["frame_sha256"] == "6e1da9faf605410d76861769f7cedaa768107543db546ff768f9643e38057fa6"
+          PY
+          cargo test --locked --test js_call_counts_replay
+          cargo test --locked --release --test js_call_counts_replay
