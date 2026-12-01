@@ -1,0 +1,13 @@
+# Symbolic quiescent call-count arithmetic
+
+Proof obligations encode the mathematical row-admission and progression predicates of src/call_counts.rs blob 6f76ed699fa913620c18938adb017383cadd29e3 (#8 head c917303fca89b28e60d1fdb00a5500dccfd0b1ad). QF_LIA, arbitrary positive integer counter cap for obligations 1–4; exact u32 cap for obligation 5. No bounded search assumption. Each UNSAT result excludes a counterexample to the stated obligation. Three SAT checks exhibit weakened-rule counterexamples, not extra correctness proofs.
+
+Local execution: Z3 4.13.3.0 C API, exact SMT-LIB blob 5090195d8062d017b59754f574a4377aad884f6a. Observed five UNSAT then three SAT, in order. CI installs Z3, verifies checkout and proof blob identity, and rejects any changed output, solver error, unknown or timeout. Command: z3 -T:30 -smt2 formal/call_counts.smt2.
+
+The constructive lift chooses each next true exit count equal to its observed count below the cap, otherwise max(cap, previous true count). If necessary to realize a saturated total at the cap, increment a clipped coordinate once. The SMT obligations prove this construction preserves monotonic true counts and reproduces the new row; starting at zero proves realizability of finite admitted histories by induction. Exact unsaturated deltas conserve completions.
+
+Scope: declared quiescent completed counts only. Assumes a fixed positive cap, stable inventory, one independently verified producer instance, serialized observations, no resets, and nonnegative true counts. Does not prove provenance, actual execution, no GC, absence of live calls, frame parser safety, or a machine-checked Rust refinement. #9 is complementary native/Wasm reference transfer and JS guest log replay; #5 owner capture is a different event ABI; #11 verifies CI checkout identity. JS #416 owns the actual compiler producer. No duplicate backend implementation. Future work: bitvector/refinement proof and actual emitted-guest differential tests on each compiler.
+
+## Full-width arithmetic refinement obligations
+
+Separate QF_BV model checks the actual u32/u64 expression widths: sum bound, agreement with independent 33-bit admission predicate, checked subtraction equivalence under unsigned monotonicity, widened conservation algebra. Two mutation queries demonstrate impossible exact rows under 32-bit wrapping and regressions without exit monotonicity. Local Z3 4.13.3.0 C API executed exact blob 3bd59e977aaf168273686581ec4cf226fd99699c with per-query timeout 5000 ms: four UNSAT, two SAT. An initial monolithic delta query timed out; decomposed subtraction and algebra obligations completed. No claim of Rust control-flow refinement. Actual Rust tests and independent solver CI remain required.
