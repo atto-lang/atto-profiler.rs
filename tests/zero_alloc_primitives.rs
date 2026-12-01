@@ -145,3 +145,48 @@ fn recorder_codec_and_decoder_do_not_call_rust_global_allocator() {
         assert_eq!(out[1],[0xA5;SIZE]);
     }
 }
+
+
+#[test]
+fn span_lifecycle_and_snapshot_progress_do_not_allocate() {
+    use atto_profiler::span_clock::{Edge, Error as SpanError, Event as SpanEvent, Identity, Outcome as SpanOutcome, Span};
+    use atto_profiler::call_counts::{Error as CountError, Precision, Snapshot};
+    // The allocator interception must be active on this test's own thread.
+    let (_, control) = measure(|| {
+        let v = black_box(vec![black_box(42u8); 4096]);
+        black_box(&v);
+        drop(v);
+    });
+    assert!(control.alloc > 0 && control.dealloc > 0);
+
+    let id = Identity { run: [1;16], execution: 2, generation: 3, invocation: 4,
+        site: 23, clock: [5;32] };
+    let mut span = no_alloc("span begin", || Span::begin(id, 10)).unwrap();
+    let event = |sequence, ns, edge| SpanEvent { identity: id, sequence, ns, edge };
+    assert_eq!(no_alloc("span suspend", || span.accept(event(1,12,Edge::Suspend))), Ok(None));
+    assert_eq!(no_alloc("span resume", || span.accept(event(2,17,Edge::Resume))), Ok(None));
+    let c = no_alloc("span finish", || span.accept(event(3,20,Edge::Finish(SpanOutcome::Return)))).unwrap().unwrap();
+    assert_eq!((c.elapsed_ns,c.active_elapsed_ns,c.suspended_elapsed_ns),(10,5,5));
+    assert_eq!(no_alloc("sealed completion", || span.completion()), Some(c));
+    assert_eq!(no_alloc("sealed loss rejection", || span.mark_loss()), Err(SpanError::Finished));
+
+    let mut lost = no_alloc("second span begin", || Span::begin(id,0)).unwrap();
+    assert_eq!(no_alloc("suspended span", || lost.accept(event(1,1,Edge::Suspend))), Ok(None));
+    assert_eq!(no_alloc("loss invalidation", || lost.mark_loss()), Err(SpanError::Loss));
+    assert_eq!(no_alloc("invalid span cannot publish", || lost.accept(event(2,3,Edge::Finish(SpanOutcome::Cancel)))), Err(SpanError::Invalid));
+
+    let b = binding();
+    let prior_rows = [Row {site:1,entered:3,normal:2,exceptional:1,saturated:false}];
+    let next_rows = [Row {site:1,entered:5,normal:3,exceptional:2,saturated:false}];
+    let clipped_rows = [Row {site:1,entered:u32::MAX,normal:u32::MAX,exceptional:2,saturated:true}];
+    let prior = Snapshot {binding:b,ordinal:1,rows:&prior_rows};
+    let next = Snapshot {binding:b,ordinal:2,rows:&next_rows};
+    let clipped = Snapshot {binding:b,ordinal:3,rows:&clipped_rows};
+    assert_eq!(no_alloc("snapshot validate", || next.validate(&b,1)),Ok(()));
+    assert_eq!(no_alloc("snapshot progress", || next.progress(&prior,&b,1)),Ok(Precision::Exact));
+    assert_eq!(no_alloc("exact delta", || next.exact_delta(&prior,&b,1,1)),
+        Ok(Row {site:1,entered:2,normal:1,exceptional:1,saturated:false}));
+    assert_eq!(no_alloc("reverse order rejection", || prior.progress(&next,&b,1)),Err(CountError::Order));
+    assert_eq!(no_alloc("saturated progression", || clipped.progress(&next,&b,1)),Ok(Precision::LowerBound));
+    assert_eq!(no_alloc("saturated delta rejection", || clipped.exact_delta(&next,&b,1,1)),Err(CountError::Saturation));
+}
