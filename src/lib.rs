@@ -132,4 +132,6 @@ pub mod actor_latency;
 
 pub mod span_clock;
 
+pub mod call_counts;
+
 pub mod owner_capture;
