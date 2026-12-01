@@ -1,0 +1,31 @@
+name: Suspension role bounded refinement
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  role-refinement:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+      - name: Verify exact integration tree
+        env:
+          RUN_EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          bash conformance/verify-checkout.sh "$RUN_EVENT" "$RUN_SHA" "$PR_HEAD" "$PR_BASE"
+          git hash-object src/suspension_timing.rs tests/suspension_role_refinement.rs
+      - name: Check actual suspension timing API against bounded declarative oracle
+        run: |
+          cargo test --locked --test suspension_role_refinement -- --nocapture
+          cargo test --locked --release --test suspension_role_refinement -- --nocapture
+          cargo test --locked --no-default-features --test suspension_role_refinement -- --nocapture
