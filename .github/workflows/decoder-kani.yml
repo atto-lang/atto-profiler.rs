@@ -35,4 +35,4 @@ jobs:
       - name: Model check actual decoder with unwinding assertions enabled
         env:
           HARNESS: ${{ matrix.harness }}
-        run: cargo kani --tests --harness "$HARNESS" --cbmc-args --unwindset memcmp.0:72
+        run: cargo kani -Z unstable-options --tests --harness "$HARNESS" --cbmc-args --unwindset memcmp.0:72
