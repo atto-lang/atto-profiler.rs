@@ -78,8 +78,11 @@ mod proof {
     // Partition the previous 0..=65-byte universal harness by length.
     // No successful frame in this domain has any length other than 44 or 64.
     // Keep arbitrary header/row bytes, site count, output capacity and binding.
+    // At most two frame rows and three output rows are reachable here.
+    // Bound candidate loop unrolling to eight, retaining unwinding assertions:
+    // insufficient bounds must fail verification, never silently truncate paths.
     #[kani::proof]
-    #[kani::unwind(72)]
+    #[kani::unwind(8)]
     fn partition_one_row_length() {
         let bytes:[u8;44]=kani::any();
         let sites:usize=kani::any();
@@ -88,7 +91,7 @@ mod proof {
         check(&bytes,sites,output,kani::any(),initial());
     }
     #[kani::proof]
-    #[kani::unwind(72)]
+    #[kani::unwind(8)]
     fn partition_two_row_length() {
         let bytes:[u8;64]=kani::any();
         let sites:usize=kani::any();
@@ -115,7 +118,7 @@ mod proof {
         rejection_only(&bytes[..len],kani::any(),output,kani::any());
     }
     #[kani::proof]
-    #[kani::unwind(72)]
+    #[kani::unwind(8)]
     fn partition_noncanonical_length() {
         let bytes:[u8;65]=kani::any();
         let len:usize=kani::any();
