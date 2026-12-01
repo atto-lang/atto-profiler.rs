@@ -34,3 +34,11 @@ jobs:
           cat /tmp/atto-count-smt.out
           printf '%s\n' unsat unsat unsat unsat unsat sat sat sat > /tmp/atto-count-smt.expected
           diff -u /tmp/atto-count-smt.expected /tmp/atto-count-smt.out
+      - name: Check full-width counter arithmetic
+        run: |
+          set -euo pipefail
+          git hash-object formal/call_counts_bv.smt2
+          z3 -T:30 -smt2 formal/call_counts_bv.smt2 > /tmp/atto-count-bv.out
+          cat /tmp/atto-count-bv.out
+          printf '%s\n' unsat unsat unsat unsat sat sat > /tmp/atto-count-bv.expected
+          diff -u /tmp/atto-count-bv.expected /tmp/atto-count-bv.out
