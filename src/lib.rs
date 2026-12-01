@@ -114,6 +114,11 @@ pub mod abi;
 pub mod lifecycle;
 
 #[cfg(all(target_has_atomic = "64", target_has_atomic = "ptr", target_has_atomic = "8"))]
+mod recorder_atomics {
+    pub(crate) use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+}
+
+#[cfg(all(target_has_atomic = "64", target_has_atomic = "ptr", target_has_atomic = "8"))]
 pub mod concurrent;
 
 #[cfg(feature = "std")]
@@ -133,3 +138,5 @@ pub mod actor_latency;
 pub mod span_clock;
 
 pub mod call_counts;
+
+pub mod owner_capture;

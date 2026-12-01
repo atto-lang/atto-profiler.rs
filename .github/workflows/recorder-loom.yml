@@ -1,0 +1,33 @@
+name: Recorder Loom weak-memory verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  recorder-loom:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact checkout and shared source
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          git rev-parse HEAD 'HEAD^{tree}'
+          git hash-object src/concurrent.rs src/abi.rs formal/loom-recorder/src/lib.rs
+      - name: Verify production configuration remains dependency free
+        run: |
+          cargo test --locked
+          cargo check --locked --no-default-features
+      - name: Resolve isolated verifier dependencies
+        run: |
+          cargo generate-lockfile --manifest-path formal/loom-recorder/Cargo.toml
+          echo '95da524ac57efde7530d205f9ca2b944088a9f304bf2d7b1535e2e8bf202a1db  formal/loom-recorder/Cargo.lock' | sha256sum --check --strict
+      - name: Explore bounded Loom schedules
+        run: cargo test --locked --release --manifest-path formal/loom-recorder/Cargo.toml -- --nocapture --test-threads=1
