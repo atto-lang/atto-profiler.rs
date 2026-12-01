@@ -104,3 +104,32 @@ fn bounded_reference_model() {
         }
     }
 }
+
+#[test]
+fn cumulative_overflow_after_free_invalidates_exact_accounting() {
+    let mut a = Accounting::new();
+    a.apply(alloc(1, u64::MAX)).unwrap();
+    a.apply(Event::Free { id: 1 }).unwrap();
+    assert_eq!(a.allocation_totals(), Some((0, u64::MAX, u64::MAX)));
+    // A reused identity and zero-byte allocation are valid, but a
+    // nonzero allocation would overflow the cumulative (not live) total.
+    a.apply(alloc(1, 0)).unwrap();
+    a.apply(Event::Free { id: 1 }).unwrap();
+    assert_eq!(a.apply(alloc(1, 1)), Err(Error::Overflow));
+    assert!(!a.stream_valid());
+    assert_eq!(a.allocation_totals(), None);
+    assert_eq!(a.apply(alloc(2, 0)), Err(Error::InvalidStream));
+}
+
+#[test]
+fn zero_loss_preserves_exactness_but_nonzero_loss_is_irreversible() {
+    let mut a = Accounting::new();
+    a.apply(alloc(1, 8)).unwrap();
+    a.mark_loss(0);
+    assert_eq!(a.allocation_totals(), Some((8, 8, 8)));
+    a.mark_loss(1);
+    a.mark_loss(0);
+    assert!(!a.stream_valid());
+    assert_eq!(a.allocation_totals(), None);
+    assert_eq!(a.apply(Event::Free { id: 1 }), Err(Error::InvalidStream));
+}
