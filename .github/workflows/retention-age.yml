@@ -4,6 +4,7 @@ on:
     paths:
       - 'src/lifecycle.rs'
       - 'src/abi.rs'
+      - 'tests/allocation_budget.rs'
       - '.github/workflows/retention-age.yml'
 permissions:
   contents: read
@@ -28,5 +29,7 @@ jobs:
             cargo test --locked "${args[@]}" --lib retention_snapshot_generation_and_loss | tee /tmp/retention-test.txt
             grep -F 'retention_snapshot_generation_and_loss ... ok' /tmp/retention-test.txt
             grep -F '1 passed; 0 failed' /tmp/retention-test.txt
+            cargo test --locked "${args[@]}" --test allocation_budget | tee /tmp/retention-alloc.txt
+            grep -F 'retention_snapshot_does_not_allocate_on_calling_thread ... ok' /tmp/retention-alloc.txt
           done
           cargo check --locked --no-default-features
