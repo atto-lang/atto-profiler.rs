@@ -119,3 +119,22 @@ fn profiler_paths_do_not_allocate_on_calling_thread() {
     });
     assert_eq!(decoder,0,"decoder allocated");
 }
+
+#[test]
+fn retention_snapshot_does_not_allocate_on_calling_thread() {
+    use atto_profiler::lifecycle::{Ledger,Error};
+    let mut l=Ledger::new(1,128).unwrap();
+    for i in 0..128u64{
+        l.apply(Record{kind:Kind::Allocation,stream:1,sequence:i,timestamp:i,site:i+1,identity:i+1,generation:1,value:16}).unwrap();
+    }
+    let n=measured(||{
+        for now in 128..256u64{
+            let s=black_box(&l).retention_snapshot(128,0,black_box(now)).unwrap();
+            assert_eq!(s.live_bytes,2048);
+            assert_eq!(s.live_allocations,128);
+            assert_eq!(s.oldest.unwrap().age_ticks,now);
+            assert_eq!(l.retention_snapshot(128,1,now),Err(Error::Incomplete));
+        }
+    });
+    assert_eq!(n,0,"retention snapshot allocated");
+}
