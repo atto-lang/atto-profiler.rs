@@ -1,0 +1,32 @@
+name: Retention age ledger (HOST_ONLY)
+on:
+  pull_request:
+    paths:
+      - 'src/lifecycle.rs'
+      - 'src/abi.rs'
+      - '.github/workflows/retention-age.yml'
+permissions:
+  contents: read
+jobs:
+  retention:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Run retention regression at exact head
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          for mode in debug release; do
+            args=()
+            if [ "$mode" = release ]; then args+=(--release); fi
+            cargo test --locked "${args[@]}" --lib retention_snapshot_generation_and_loss | tee /tmp/retention-test.txt
+            grep -F 'retention_snapshot_generation_and_loss ... ok' /tmp/retention-test.txt
+            grep -F '1 passed; 0 failed' /tmp/retention-test.txt
+          done
+          cargo check --locked --no-default-features
