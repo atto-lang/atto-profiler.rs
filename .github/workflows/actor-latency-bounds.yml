@@ -1,0 +1,40 @@
+name: Actor latency aggregate bounds
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  bounds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+      - name: Exact integration receipt
+        env:
+          RUN_EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          bash conformance/verify-checkout.sh "$RUN_EVENT" "$RUN_SHA" "$PR_HEAD" "$PR_BASE"
+          git hash-object src/actor_latency.rs tests/actor_latency.rs formal/actor_latency_bounds.smt2
+          test "$(git hash-object formal/actor_latency_bounds.smt2)" = 7cf02f80e3edab2e0eb41b7abb58386154d5cbf9
+      - name: Execute real Rust projection and maximum-capacity regression
+        run: |
+          cargo test --locked --test actor_latency
+          cargo test --locked --release --test actor_latency
+      - name: Prove accumulator and event geometry bounds
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y z3
+          z3 --version
+          z3 -smt2 formal/actor_latency_bounds.smt2 | tee /tmp/actor-latency-results
+          printf '%s\n' unsat unsat unsat unsat unsat sat sat sat > /tmp/actor-latency-expected
+          diff -u /tmp/actor-latency-expected /tmp/actor-latency-results

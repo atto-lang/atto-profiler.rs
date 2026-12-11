@@ -92,3 +92,46 @@ fn omitted_complete_message_and_unbound_sidecar_are_rejected() {
     assert_eq!(summarize(B,B,true,0,100,OracleCounts {admitted:1,completed:1,discarded:0},&[],&[]),
         Err(Error::OracleCounts));
 }
+
+
+// Stress the exact projection budget and u128 accumulation; these are synthetic
+// authenticated-input assumptions, not evidence of a runtime trace producer.
+#[test]
+fn full_event_budget_wide_aggregate_and_geometry() {
+    for (completed, discarded) in [(0usize, 50_000usize), (33_332, 2)] {
+        let count = completed + discarded;
+        let ids: Vec<_> = (0..count).map(|i| format!("m{i}")).collect();
+        let mut rows = Vec::with_capacity(100_000);
+        let mut stamps = Vec::with_capacity(100_000);
+        // Each event borrows a stable identifier from the prebuilt inventory.
+        for (phase, limit, offset, ns) in [
+            (Phase::Accept, count, 0, 0),
+            (Phase::Start, completed, 0, u64::MAX - 1),
+            (Phase::Complete, completed, 0, u64::MAX),
+            (Phase::Discard, discarded, completed, u64::MAX),
+        ] {
+            for message in &ids[offset..offset + limit] {
+                let seq = rows.len() as u64;
+                rows.push(Event { seq, actor: "a", generation: 1, message,
+                    receiver: if matches!(phase, Phase::Start | Phase::Complete) { Some("r") } else { None },
+                    phase });
+                stamps.push(Time { seq, ns });
+            }
+        }
+        assert_eq!(rows.len(), 100_000);
+        let oracle = OracleCounts { admitted: count as u64, completed: completed as u64, discarded: discarded as u64 };
+        let result = summarize(B, B, true, 0, 100_000, oracle, &rows, &stamps).unwrap();
+        let metric = |count: usize, duration: u64| Metric {
+            count: count as u64, sum_ns: count as u128 * u128::from(duration),
+            max_ns: if count == 0 { 0 } else { duration },
+        };
+        assert_eq!(result.queue, metric(completed, u64::MAX - 1));
+        assert_eq!(result.handler_elapsed, metric(completed, 1));
+        assert_eq!(result.discarded_queue, metric(discarded, u64::MAX));
+        assert_eq!(result.queue.sum_ns + result.handler_elapsed.sum_ns + result.discarded_queue.sum_ns,
+                   count as u128 * u128::from(u64::MAX));
+        assert_eq!(summarize(B, B, true, 0, 100_001, oracle, &rows, &stamps), Err(Error::Budget));
+        let wrong = OracleCounts { admitted: oracle.admitted + 1, completed: oracle.completed, discarded: oracle.discarded + 1 };
+        assert_eq!(summarize(B, B, true, 0, 100_000, wrong, &rows, &stamps), Err(Error::OracleCounts));
+    }
+}
