@@ -142,3 +142,6 @@ pub mod call_counts;
 pub mod owner_capture;
 
 pub mod suspension_timing;
+
+#[cfg(feature = "std")]
+pub mod critical_path;
