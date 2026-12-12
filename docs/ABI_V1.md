@@ -39,3 +39,16 @@ Independent Linux C fixture: GCC and Clang, each PIE and non-PIE, O2 + UBSan, fo
 ## Rust consumer interoperability gate
 
 The existing Wasm transfer fixture now also feeds the actual Rust codec and generation ledger in debug and release builds. The example checks four exact records, byte-identical re-encoding, 58 typed malformed-record rejections, live/peak totals and negative terminal count/loss cases. It reads at most 257 bytes and fails on a non-256-byte fixture. These are required CI commands, not an executed Rust result. Neither the producer nor this fixture establishes actual Atto compiler parity.
+
+## Shared hook ABI (atto.tool-hooks.v1)
+
+The compiler side of this tool now follows one cross-backend contract: [atto-common-source `docs/TOOL_HOOKS_V1.md`](https://github.com/atto-lang/atto-common-source/blob/main/docs/TOOL_HOOKS_V1.md), with its machine-readable form `contracts/v1/tool-hooks-v1.json` (merged in atto-common-source #319 and #323). The contract fixes:
+
+- **Site identity:** the compiler-issued checked-body keys are canonical: function `<qname>/<arity>`, statement `<fn>/site/<n>`, guard `<fn>/g<n>`. Hooks with no static entity use the synthetic `<fn>/coverage/<n>`. The hashed `function_id` and `probe_id` are derived from these keys.
+- **Hooks this tool requires:** see the catalogue's `required_for` column. A backend claims L2 for this tool only if every required hook is `supported` in its `attoc --instrument-capabilities` manifest.
+- **Lowering modes:** `aot`, `aot_dormant` (runtime enable mask) and `jit`, with identical keys and semantics in every mode. Sealed AOT never needs a JIT.
+- **Invariants I1–I8:** byte-identical erasure when off, no semantic change, a clock-free and allocation-free disabled path, bounded drop-and-count storage, no new identities at run time, and fail closed.
+
+This repository's payload format, documented above, stays this tool's own. The contract decides only which hooks exist, how their sites are named, and how a compiler lowers them. `tools/atto-hooks-conform` in atto-common-source checks a backend's manifest and maps (L1/L2). L3 needs executed corpus receipts.
+
+Backend status as of 2026-12-11: atto-source.rs declares this tool `L0` (unsupported). No backend has claimed it yet.
