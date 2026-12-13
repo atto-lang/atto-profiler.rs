@@ -42,3 +42,5 @@ Follow candidate v1 [command inventory](https://github.com/atto-lang/atto-cli-sp
 New no_std-compatible sample coverage arithmetic separates observed, attributed, unattributed and reported dropped counts; unmeasured loss remains unknown, zero denominator returns no ratio, and wide arithmetic avoids overflow. This is a reference projection, not live collection or proof of representativeness. Existing profiler ABI and recorder remain untouched.
 
 Coordinate collection and the shared candidate event ABI with [atto-runtime-observability.rs](https://github.com/atto-lang/atto-runtime-observability.rs/pull/1). These independent host reference tests do not certify runtime capture, eBPF, compiled guest execution or backend parity. Use exact-head source-local CI; no private-source export.
+
+Candidate recorder loss reports also preserve saturated lower bounds: the capture fraction is then an upper bound, never an exact ratio. This maps conceptually to runtime-observability PR #1 without changing the established profiler ABI. Two additional reference tests; execution pending.
