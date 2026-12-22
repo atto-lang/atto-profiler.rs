@@ -145,3 +145,6 @@ pub mod suspension_timing;
 
 #[cfg(feature = "std")]
 pub mod critical_path;
+
+#[cfg(feature = "std")]
+pub mod trace;
