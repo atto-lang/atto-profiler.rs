@@ -27,6 +27,10 @@ by unit test (`studio_descriptor_is_bounded_json`).
 - `atto-profiler analyze TRACE.json` — offline critical-path report (JSON).
 - `atto-profiler serve [--port PORT] [--trace TRACE.json]` — loopback-only
   web UI; `/api/report` requires the per-launch token from the URL fragment.
+- `atto-profiler mcp` — stdio JSON-RPC MCP server for Atto Studio hosts
+  (via `atto-studio-mcp`): `analyze_trace` and `studio_descriptor` tools,
+  1 MiB line bound, initialize → `notifications/initialized` state machine,
+  protocol versions `2025-06-18` / `2024-11-05` negotiated.
 - The library remains the analysis authority; the UI only renders its report.
 
 ## Hardening notes
