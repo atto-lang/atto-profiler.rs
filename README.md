@@ -5,7 +5,7 @@ Rust-first compiler-aware performance analysis for AttoLang: guest code, core, a
 Follow the [organization AGENTS.md](https://github.com/atto-lang/.github/blob/main/AGENTS.md) and [AOT/zero-GC policy](https://github.com/atto-lang/.github/blob/main/docs/AOT_ZERO_GC_DYNAMISM_POLICY.md).
 
 ## Foundation
-This branch provides a dependency-free Rust reference recorder, host allocation/sample accounting and initial test receipt vocabulary. The recorder is single-owner and no_std-capable, not a deployed guest ABI. No live sampling, compiler integration, wire parser, fuzz/race detector, CLI, telemetry integration or backend qualification yet.
+This branch provides a dependency-free Rust reference recorder, host allocation/sample accounting and initial test receipt vocabulary. The recorder is single-owner and no_std-capable, not a deployed guest ABI. The only compiler integration is the call counts below. There is no live sampling, fuzz/race detector, telemetry integration or backend qualification yet.
 
     cargo test --locked
     cargo test --locked --release
@@ -47,7 +47,7 @@ This project covers the scope proposed under `atto-memory.rs`.
 
 ## CLI contract
 
-Proposed public command: `atto profile`; the current foundation is a Rust library with no CLI. Fuzz/race belong to `atto test`; consuming their evidence does not implement those modes. No executable, CLI manifest, launcher registration or release is claimed.
+Proposed public command: `atto profile`. Today the `cli/` crate builds `atto-profiler`, with `analyze`, `run-native`, `serve`, `studio` and `mcp`. Fuzz/race belong to `atto test`; consuming their evidence does not implement those modes. No CLI manifest, launcher registration or release is claimed.
 
 ### Specification and qualification
 
