@@ -26,6 +26,7 @@ jobs:
       - run: cargo test --locked
       - run: cargo test --locked --release
       - run: cargo check --locked --no-default-features
+      - run: cargo test --locked --manifest-path cli/Cargo.toml
       - name: Independent C ABI golden vector
         run: |
           for compiler in gcc clang; do

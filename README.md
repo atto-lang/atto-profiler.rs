@@ -5,13 +5,29 @@ Rust-first compiler-aware performance analysis for AttoLang: guest code, core, a
 Follow the [organization AGENTS.md](https://github.com/atto-lang/.github/blob/main/AGENTS.md) and [AOT/zero-GC policy](https://github.com/atto-lang/.github/blob/main/docs/AOT_ZERO_GC_DYNAMISM_POLICY.md).
 
 ## Foundation
-This branch provides a dependency-free Rust reference recorder, host allocation/sample accounting and initial test receipt vocabulary. The recorder is single-owner and no_std-capable, not a deployed guest ABI. No live sampling, compiler integration, wire parser, fuzz/race detector, CLI, telemetry integration or backend qualification yet.
+This branch provides a dependency-free Rust reference recorder, host allocation/sample accounting and initial test receipt vocabulary. The recorder is single-owner and no_std-capable, not a deployed guest ABI. The only compiler integration is the call counts below. There is no live sampling, fuzz/race detector, telemetry integration or backend qualification yet.
 
     cargo test --locked
     cargo test --locked --release
     cargo check --locked --no-default-features
 
 The proposed commands atto profile, atto test --fuzz and atto test --race belong to the CLI/test runner; profiler consumes the latter two modes' evidence without claiming their availability. See [contracts](docs/CONTRACTS.md) and [roadmap](docs/ROADMAP.md).
+
+## Call counts of a native guest
+
+`atto-profiler run-native` runs one program compiled by atto-source.cranelift and reports how often each function was called, and how many of those calls returned or failed. The counters are compiled in ahead of time. Nothing is timed or sampled, and no other compiler produces these objects yet.
+
+The program must be one source file that Cranelift's nominal coverage accepts (no actors, tasks, imports or `try`). It also needs the native runtime of atto-source.llvm:
+
+```sh
+orescranelift emit-profile-nominal-object-v1 p.atto p.atto map.json > guest.o
+SRC=atto-source.llvm/src/main/cpp
+for f in NativeRecordRegion NativeIntArrayRegion NativeStringRegion; do cc -O2 -I "$SRC" -c "$SRC/oreslang/runtime/$f.c" -o "$f.o"; done
+cargo run --manifest-path cli/Cargo.toml -- run-native map.json guest.o \
+  --link NativeRecordRegion.o --link NativeIntArrayRegion.o --link NativeStringRegion.o
+```
+
+The report is JSON (`atto-profiler.calls.v1`), most called function first. `precision` is `exact`, or `lower_bound` when a counter reached 4,294,967,295. The command checks the object against the map's digest and the counts against [CALL_COUNTS_V1](docs/CALL_COUNTS_V1.md). It reports nothing when either fails, when the guest dies or calls `exit`, or when it runs for more than 60 seconds or prints more than 1 MiB. Guests are not sandboxed: run only trusted ones.
 
 ## Additional reference components
 
@@ -31,7 +47,7 @@ This project covers the scope proposed under `atto-memory.rs`.
 
 ## CLI contract
 
-Proposed public command: `atto profile`; the current foundation is a Rust library with no CLI. Fuzz/race belong to `atto test`; consuming their evidence does not implement those modes. No executable, CLI manifest, launcher registration or release is claimed.
+Proposed public command: `atto profile`. Today the `cli/` crate builds `atto-profiler`, with `analyze`, `run-native`, `serve`, `studio` and `mcp`. Fuzz/race belong to `atto test`; consuming their evidence does not implement those modes. No CLI manifest, launcher registration or release is claimed.
 
 ### Specification and qualification
 
