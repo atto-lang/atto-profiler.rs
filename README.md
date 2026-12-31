@@ -13,6 +13,22 @@ This branch provides a dependency-free Rust reference recorder, host allocation/
 
 The proposed commands atto profile, atto test --fuzz and atto test --race belong to the CLI/test runner; profiler consumes the latter two modes' evidence without claiming their availability. See [contracts](docs/CONTRACTS.md) and [roadmap](docs/ROADMAP.md).
 
+## Call counts of a native guest
+
+`atto-profiler run-native` runs one program compiled by atto-source.cranelift and reports how often each function was called, and how many of those calls returned or failed. The counters are compiled in ahead of time. Nothing is timed or sampled, and no other compiler produces these objects yet.
+
+The program must be one source file that Cranelift's nominal coverage accepts (no actors, tasks, imports or `try`). It also needs the native runtime of atto-source.llvm:
+
+```sh
+orescranelift emit-profile-nominal-object-v1 p.atto p.atto map.json > guest.o
+SRC=atto-source.llvm/src/main/cpp
+for f in NativeRecordRegion NativeIntArrayRegion NativeStringRegion; do cc -O2 -I "$SRC" -c "$SRC/oreslang/runtime/$f.c" -o "$f.o"; done
+cargo run --manifest-path cli/Cargo.toml -- run-native map.json guest.o \
+  --link NativeRecordRegion.o --link NativeIntArrayRegion.o --link NativeStringRegion.o
+```
+
+The report is JSON (`atto-profiler.calls.v1`), most called function first. `precision` is `exact`, or `lower_bound` when a counter reached 4,294,967,295. The command checks the object against the map's digest and the counts against [CALL_COUNTS_V1](docs/CALL_COUNTS_V1.md). It reports nothing when either fails, when the guest dies or calls `exit`, or when it runs for more than 60 seconds or prints more than 1 MiB. Guests are not sandboxed: run only trusted ones.
+
 ## Additional reference components
 
 Candidate 64-byte ABI codec, single-stream allocation generation ledger, fixed-capacity multi-producer recording on supported atomic targets, normalized sample symbolization, deterministic build-time Atto metadata generation, and bounded race/outlier reference analysis. Linux self-procfs counters provide raw process CPU ticks and memory metadata; they are not a live perf stack collector. See [ABI design and parity gates](docs/ABI_V1.md). Rust tests and actual Atto compiler producers remain unqualified until executed.

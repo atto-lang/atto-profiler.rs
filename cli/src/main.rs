@@ -14,6 +14,9 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(unix)]
+mod native;
+
 pub use atto_profiler::trace::{analyze, parse_json, parse_trace, read_bounded, Json, Trace, MAX_TRACE_BYTES};
 
 // ---------------------------------------------------------------------------
@@ -264,7 +267,7 @@ pub fn mcp_serve() -> Result<(), String> {
 // CLI
 // ---------------------------------------------------------------------------
 
-const USAGE: &str = "atto-profiler\n  analyze TRACE.json\n  serve [--port PORT] [--trace TRACE.json]\n  studio\n  mcp\n  --help";
+const USAGE: &str = "atto-profiler\n  analyze TRACE.json\n  run-native MAP.json OBJECT [--link FILE]... [--cc CC]\n  serve [--port PORT] [--trace TRACE.json]\n  studio\n  mcp\n  --help";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -277,6 +280,19 @@ fn main() {
             Some("analyze") if args.len() == 2 => {
                 let trace = parse_trace(&read_bounded(&args[1])?)?;
                 println!("{}", analyze(&trace)?);
+                Ok(())
+            }
+            #[cfg(unix)]
+            Some("run-native") if args.len() >= 3 => {
+                let (mut link, mut cc) = (Vec::new(), "cc");
+                for pair in args[3..].chunks(2) {
+                    match pair {
+                        [flag, file] if flag == "--link" => link.push(file.clone()),
+                        [flag, compiler] if flag == "--cc" => cc = compiler,
+                        _ => return Err(format!("invalid run-native arguments\n{USAGE}")),
+                    }
+                }
+                println!("{}", native::run(&args[1], &args[2], &link, cc)?);
                 Ok(())
             }
             Some("studio") if args.len() == 1 => {
