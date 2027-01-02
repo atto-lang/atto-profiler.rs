@@ -267,7 +267,7 @@ pub fn mcp_serve() -> Result<(), String> {
 // CLI
 // ---------------------------------------------------------------------------
 
-const USAGE: &str = "atto-profiler\n  analyze TRACE.json\n  run-native MAP.json OBJECT [--link FILE]... [--cc CC]\n  serve [--port PORT] [--trace TRACE.json]\n  studio\n  mcp\n  --help";
+const USAGE: &str = "atto-profiler\n  analyze TRACE.json\n  run-native MAP.json OBJECT [--link FILE]... [--cc CC]\n  run-native MAP.json OBJECT --builder SCRIPT [--cc CC] [-- RUNTIME_ARGUMENT...]\n  report-calls MAP.json COUNTS [--artifact FILE]\n  serve [--port PORT] [--trace TRACE.json]\n  studio\n  mcp\n  --help";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -284,15 +284,28 @@ fn main() {
             }
             #[cfg(unix)]
             Some("run-native") if args.len() >= 3 => {
-                let (mut link, mut cc) = (Vec::new(), "cc");
-                for pair in args[3..].chunks(2) {
+                let (mut link, mut cc, mut builder) = (Vec::new(), "cc", None);
+                let end = args.iter().position(|arg| arg == "--").unwrap_or(args.len());
+                let runtime = args.get(end + 1..).unwrap_or_default();
+                for pair in args.get(3..end).unwrap_or_default().chunks(2) {
                     match pair {
                         [flag, file] if flag == "--link" => link.push(file.clone()),
                         [flag, compiler] if flag == "--cc" => cc = compiler,
+                        [flag, script] if flag == "--builder" => builder = Some(script),
                         _ => return Err(format!("invalid run-native arguments\n{USAGE}")),
                     }
                 }
-                println!("{}", native::run(&args[1], &args[2], &link, cc)?);
+                let report = match builder {
+                    Some(script) if link.is_empty() => native::run_hosted(&args[1], &args[2], script, cc, runtime)?,
+                    None if end == args.len() => native::run(&args[1], &args[2], &link, cc)?,
+                    _ => return Err(format!("invalid run-native arguments\n{USAGE}")),
+                };
+                println!("{report}");
+                Ok(())
+            }
+            #[cfg(unix)]
+            Some("report-calls") if args.len() == 3 || args.len() == 5 && args[3] == "--artifact" => {
+                println!("{}", native::report_calls(&args[1], &args[2], args.get(4).map(String::as_str))?);
                 Ok(())
             }
             Some("studio") if args.len() == 1 => {

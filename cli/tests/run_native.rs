@@ -130,6 +130,132 @@ fn nothing_is_reported_without_trustworthy_counts() {
     assert!(with(map(&object, &["function"; 3]).replace("cranelift", "java")).contains("does not support"));
 }
 
+/// A CALL_COUNTS_V1 frame.
+fn frame(rows: &[[u32; 4]]) -> Vec<u8> {
+    let mut bytes = b"ATTOCC01".to_vec();
+    bytes.extend((rows.len() as u32).to_le_bytes());
+    bytes.extend([0; 4]);
+    bytes.extend(1u64.to_le_bytes());
+    for (i, [entered, normal, exceptional, saturated]) in rows.iter().enumerate() {
+        for word in [i as u32 + 1, *entered, *normal, *exceptional, *saturated] {
+            bytes.extend(word.to_le_bytes());
+        }
+    }
+    bytes
+}
+fn report_calls(dir: &Dir, extra: &[&str]) -> Result<Json, String> {
+    let out = Command::new(env!("CARGO_BIN_EXE_atto-profiler"))
+        .current_dir(&dir.0)
+        .args(["report-calls", "m.json", "counts"])
+        .args(extra)
+        .output()
+        .unwrap();
+    match out.status.success() {
+        true => Ok(parse_json(&out.stdout).unwrap()),
+        false => Err(String::from_utf8_lossy(&out.stderr).into_owned()),
+    }
+}
+
+#[test]
+fn counts_that_a_program_wrote_are_reported_with_the_calls_that_have_not_ended() {
+    let dir = dir("written");
+    let net = map(b"program", &["function"; 3])
+        .replace("atto-source.cranelift", "atto-source.net")
+        .replace("test-nominal-object", "csharp-net10.0-nominal-calls");
+    std::fs::write(dir.0.join("m.json"), &net).unwrap();
+    std::fs::write(dir.0.join("program"), "program").unwrap();
+    std::fs::write(dir.0.join("counts"), frame(&[[1, 1, 0, 0], [5, 2, 1, 0], [0, 0, 0, 0]])).unwrap();
+    let report = report_calls(&dir, &["--artifact", "program"]).unwrap();
+    assert_eq!(rows(&report)[0], ("f1/0".to_owned(), 5, 2, 1));
+    let functions = report.get("functions").and_then(Json::as_arr).unwrap();
+    assert_eq!(functions.iter().map(|f| number(f, "unfinished")).collect::<Vec<_>>(), [2, 0, 0]);
+    for unknown in ["status", "result", "stdout"] {
+        assert_eq!(report.get(unknown), Some(&Json::Null), "{unknown}");
+    }
+
+    let most = u32::MAX;
+    std::fs::write(dir.0.join("counts"), frame(&[[most, 3, 0, 1], [0; 4], [0; 4]])).unwrap();
+    let report = report_calls(&dir, &[]).unwrap();
+    assert_eq!(report.get("precision").and_then(Json::as_str), Some("lower_bound"));
+    let functions = report.get("functions").and_then(Json::as_arr).unwrap();
+    assert_eq!(functions[0].get("unfinished"), Some(&Json::Null));
+
+    // More calls ended than began, a clipped end without a clipped start, a lost row.
+    for bad in [vec![[1, 1, 1, 0], [0; 4], [0; 4]], vec![[7, most, 0, 1], [0; 4], [0; 4]], vec![[0; 4], [0; 4]]] {
+        std::fs::write(dir.0.join("counts"), frame(&bad)).unwrap();
+        assert!(report_calls(&dir, &[]).unwrap_err().contains("inconsistent"), "{bad:?}");
+    }
+    let mut numbered = frame(&[[0; 4]; 3]);
+    numbered[24] = 0;
+    std::fs::write(dir.0.join("counts"), numbered).unwrap();
+    assert!(report_calls(&dir, &[]).unwrap_err().contains("inconsistent"), "rows are numbered from 1");
+
+    std::fs::write(dir.0.join("counts"), frame(&[[0; 4]; 3])).unwrap();
+    std::fs::write(dir.0.join("program"), "another").unwrap();
+    assert!(report_calls(&dir, &["--artifact", "program"]).unwrap_err().contains("not the object"));
+    std::fs::write(dir.0.join("m.json"), net.replace("-calls", "")).unwrap();
+    assert!(report_calls(&dir, &[]).unwrap_err().contains("does not support"), "a coverage map");
+}
+
+/// A builder that links a small main in the place of the native runtime.
+#[test]
+fn a_hosted_guest_reports_when_it_exits() {
+    let build = "set -e\nmkdir -p \"$2\"\nprintf '#include <stdint.h>\\n#include <stdlib.h>\\nint32_t oreslang_nominal_entry_v1(int64_t *);\\nint main(int n, char **a) { int64_t r = 0; oreslang_nominal_entry_v1(&r); if (n != 4) abort(); exit((int)r); }\\n' > \"$2/main.c\"\ncc \"$2/main.c\" \"$1\" -o \"$2/native-cli\"\n";
+    let hosted = |name: &str, body: &str, extra: &[&str]| {
+        let guest = guest(name, body);
+        std::fs::write(guest.0.join("build.sh"), build).unwrap();
+        profile(&guest, &[&["--builder", "build.sh"], extra].concat())
+    };
+    let body = "c[0]=1; c[3]=5;c[4]=3;c[5]=1; puts(\"hi\"); *out=9; return 0;";
+    let report = hosted("hosted", body, &["--", "--carriers", "2"]).unwrap();
+    assert_eq!((number(&report, "status"), report.get("result")), (9, Some(&Json::Null)));
+    assert_eq!(rows(&report)[0], ("f1/0".to_owned(), 5, 3, 1));
+    assert_eq!(report.get("stdout").and_then(Json::as_str), Some("hi\n"));
+    assert!(hosted("killed", body, &[]).unwrap_err().contains("left no counts"));
+    assert!(hosted("mixed", body, &["--link", "x.c"]).unwrap_err().contains("invalid run-native arguments"));
+    assert!(profile(&guest("plain", body), &["--", "x"]).unwrap_err().contains("invalid run-native arguments"));
+}
+
+/// Opt in with ATTO_PROFILER_TEST_CRANELIFT and ATTO_PROFILER_TEST_BUILDER
+/// (`scripts/build-native-source-cli.sh` in a checkout of atto-source.llvm).
+#[test]
+#[ignore = "needs the native compiler and runtime"]
+fn the_real_compiler_and_runtime_count_the_calls_of_actors() {
+    let var = |name| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+    let dir = dir("actors");
+    let source = "define actor Meter as
+  state { let int seen = 0; }
+  half(int n): int { return Integer.div_trunc(n, 2); }
+  susp receive(ActorMail<int> mail): void using state.write {
+    val int n = self.half(mail.value);
+    self.handle_state(critical-write |s| -> { s.seen = s.seen + n; });
+  }
+end
+susp fnc forever(): int { await process.sleep_async(60000); return 1; }
+pub susp fnc main(): int {
+  val m = await spawn Meter();
+  m.send(2);
+  m.send(8);
+  val waiting = task<int> { return await forever(); };
+  await process.sleep_async(300);
+  waiting.cancel();
+  return 3;
+}
+";
+    std::fs::write(dir.0.join("p.atto"), source).unwrap();
+    let object = Command::new(var("ATTO_PROFILER_TEST_CRANELIFT"))
+        .current_dir(&dir.0)
+        .args(["emit-profile-nominal-object-v1", "p.atto", "p.atto", "m.json"])
+        .output()
+        .unwrap();
+    assert!(object.status.success(), "{}", String::from_utf8_lossy(&object.stderr));
+    std::fs::write(dir.0.join("g.o"), object.stdout).unwrap();
+    let report = profile(&dir, &["--builder", &var("ATTO_PROFILER_TEST_BUILDER"), "--", "--carriers", "2"]).unwrap();
+    assert_eq!(number(&report, "status"), 3);
+    let row = |key: &str, entered, normal| (key.to_owned(), entered, normal, 0);
+    assert_eq!(rows(&report), [row("Meter.half/1", 2, 2), row("Meter.receive/1", 2, 2), row("forever/0", 1, 0), row("main/0", 1, 1)]);
+}
+
 /// Opt in with ATTO_PROFILER_TEST_CRANELIFT (the compiler) and
 /// ATTO_PROFILER_TEST_RUNTIME (`src/main/cpp` in a checkout of atto-source.llvm).
 #[test]
@@ -139,7 +265,7 @@ fn the_real_compiler_and_runtime_count_calls() {
     let (compiler, runtime) = (var("ATTO_PROFILER_TEST_CRANELIFT"), var("ATTO_PROFILER_TEST_RUNTIME"));
     let dir = dir("real");
     let source = "define class Parcel as\n  pub let int v = 0;\n  pub constructor(int v) { self.v = v; }\n  pub fnc get(): int { return self.v; }\nend\n\
-        fnc sum(int n): int {\n  let int s = 0;\n  for (let int i = 0; i < n; i++) { val p = new Parcel(i); s = s + p.get(); }\n  return s;\n}\n\
+        fnc sum(int n): int {\n  let int s = 0;\n  for (let int i = 0; i < n; i++) { val p = new Parcel(i); set s <- s + p.get(); }\n  return s;\n}\n\
         fnc never(): int { return 1; }\npub fnc main(): int { return sum(4) + sum(3); }\n";
     std::fs::write(dir.0.join("p.atto"), source).unwrap();
     let object = Command::new(compiler)

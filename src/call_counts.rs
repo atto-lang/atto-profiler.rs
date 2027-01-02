@@ -88,6 +88,34 @@ impl Snapshot<'_> {
     }
 }
 
+/// A snapshot of a program whose calls need not all have ended. Actors can wait
+/// when it stops, and a cancelled call neither returns nor fails. `rows` have been
+/// checked as far as that allows; nothing says which calls are still to end.
+#[derive(Clone, Copy, Debug)]
+pub struct OpenSnapshot<'a> {
+    pub ordinal: u64,
+    pub rows: &'a [Row],
+}
+impl Row {
+    /// The calls that have neither returned nor failed. `None` if a count is clipped.
+    pub fn unfinished(&self) -> Option<u32> {
+        if self.saturated { return None; }
+        self.entered.checked_sub(self.normal)?.checked_sub(self.exceptional)
+    }
+}
+
+fn validate_open_row(row: &Row, site: u32) -> Result<(), Error> {
+    if row.site != site { return Err(Error::Inventory); }
+    let completed = u64::from(row.normal) + u64::from(row.exceptional);
+    if row.saturated {
+        // Every ended call was entered, so the entries are clipped first.
+        if row.entered != u32::MAX { return Err(Error::Saturation); }
+    } else if completed > u64::from(row.entered) {
+        return Err(Error::Conservation);
+    }
+    Ok(())
+}
+
 fn validate_row(row: &Row, site: u32) -> Result<(), Error> {
     if row.site != site { return Err(Error::Inventory); }
     let completed = u64::from(row.normal) + u64::from(row.exceptional);
@@ -132,6 +160,22 @@ fn decode_row(bytes: &[u8]) -> Result<Row, FrameError> {
 pub fn decode_frame<'a>(bytes: &[u8], binding: Binding, expected: &Binding,
                         sites: usize, out: &'a mut [Row])
                         -> Result<Snapshot<'a>, FrameError> {
+    if binding != *expected || !expected.build.valid() || expected.run == [0;16]
+        || expected.instance == [0;16] { return Err(FrameError::Admission(Error::Identity)); }
+    let (ordinal, rows) = decode_rows(bytes, sites, out, validate_row)?;
+    Ok(Snapshot { binding, ordinal, rows })
+}
+
+/// As `decode_frame`, for a program whose calls need not all have ended.
+pub fn decode_open_frame<'a>(bytes: &[u8], sites: usize, out: &'a mut [Row])
+                             -> Result<OpenSnapshot<'a>, FrameError> {
+    let (ordinal, rows) = decode_rows(bytes, sites, out, validate_open_row)?;
+    Ok(OpenSnapshot { ordinal, rows })
+}
+
+fn decode_rows<'a>(bytes: &[u8], sites: usize, out: &'a mut [Row],
+                   validate: fn(&Row, u32) -> Result<(), Error>)
+                   -> Result<(u64, &'a [Row]), FrameError> {
     if bytes.len() < FRAME_HEADER || &bytes[..8] != b"ATTOCC01"
         || bytes[12..16] != [0;4] { return Err(FrameError::Header); }
     let count = le32(&bytes[8..12]);
@@ -140,18 +184,16 @@ pub fn decode_frame<'a>(bytes: &[u8], binding: Binding, expected: &Binding,
     }
     if bytes.len() != FRAME_HEADER + sites * FRAME_ROW { return Err(FrameError::Length); }
     if out.len() < sites { return Err(FrameError::Output); }
-    if binding != *expected || !expected.build.valid() || expected.run == [0;16]
-        || expected.instance == [0;16] { return Err(FrameError::Admission(Error::Identity)); }
     let ordinal = u64::from_le_bytes(bytes[16..24].try_into().map_err(|_| FrameError::Header)?);
     let rows = &bytes[FRAME_HEADER..];
     // Validate every row before publishing any output. Immutable bytes cannot
     // change between passes in safe Rust.
     for (i, chunk) in rows.chunks_exact(FRAME_ROW).enumerate() {
         let row = decode_row(chunk)?;
-        validate_row(&row, (i+1) as u32).map_err(FrameError::Admission)?;
+        validate(&row, (i+1) as u32).map_err(FrameError::Admission)?;
     }
     for (slot, chunk) in out[..sites].iter_mut().zip(rows.chunks_exact(FRAME_ROW)) {
         *slot = decode_row(chunk)?;
     }
-    Ok(Snapshot { binding, ordinal, rows: &out[..sites] })
+    Ok((ordinal, &out[..sites]))
 }

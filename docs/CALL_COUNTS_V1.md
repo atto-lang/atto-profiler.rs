@@ -21,3 +21,9 @@ For a completed, quiescent observation with sticky saturation, the underlying en
 ## Call-count frame pilot (paired with JS #416)
 
 This is a distinct bounded snapshot interchange, not an extension of ABI v1 span/allocation event ordinals. Header 24 bytes: ASCII ATTOCC01, row count u32 little endian, reserved u32 zero, snapshot ordinal u64 little endian. Each row 20 bytes: site, entered, normal, exceptional (four u32 LE), saturation byte 0/1 and three reserved zero bytes. Exact length, 1..512 rows, canonical contiguous sites, and row conservation/saturation validated before any output writes. Decode uses caller storage, no allocation; unused output is not exposed. External expected build/run/instance and inventory are mandatory. No authenticating frame checksum, transport or snapshot lineage claim; caller must verify bytes and producer separately. Golden fixture matches the six-call JS scalar example (divide 6/4/2, outer 6/3/3) at ordinal 1. A matching independently constructed golden is not evidence that a real guest artifact was transferred. Paired compiler guest test and Rust regression execution required.
+
+## Open snapshots
+
+A program with actors, tasks or waiting functions can end while calls are still open, and a cancelled call neither returns nor fails. `decode_open_frame` reads the same bytes for such a program. Every check stays except one: a row that is not saturated needs `normal + exceptional <= entered` instead of equality. `Row::unfinished` is the difference, and is `None` for a saturated row. An open snapshot can't show why a call did not end.
+
+The producer must read the two ends of a row before `entered`. Otherwise a call that starts and ends in between makes a correct program look inconsistent.
