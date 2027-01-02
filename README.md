@@ -15,9 +15,11 @@ The proposed commands atto profile, atto test --fuzz and atto test --race belong
 
 ## Call counts of a native guest
 
-`atto-profiler run-native` runs one program compiled by atto-source.cranelift and reports how often each function was called, and how many of those calls returned or failed. The counters are compiled in ahead of time. Nothing is timed or sampled, and no other compiler produces these objects yet.
+`atto-profiler` reports how often each function of a program was called, and how many of those calls returned or failed. The counters are compiled in ahead of time. Nothing is timed or sampled. Two compilers produce such programs: atto-source.cranelift and atto-source.net.
 
-The program must be one source file that Cranelift's nominal coverage accepts (no actors, tasks, imports or `try`). It also needs the native runtime of atto-source.llvm:
+### Cranelift
+
+`run-native` runs the program and prints the report. The program must be one source file that Cranelift's nominal coverage accepts (no imports, no HTTP). It needs the native runtime of atto-source.llvm:
 
 ```sh
 orescranelift emit-profile-nominal-object-v1 p.atto p.atto map.json > guest.o
@@ -27,7 +29,30 @@ cargo run --manifest-path cli/Cargo.toml -- run-native map.json guest.o \
   --link NativeRecordRegion.o --link NativeIntArrayRegion.o --link NativeStringRegion.o
 ```
 
-The report is JSON (`atto-profiler.calls.v1`), most called function first. `precision` is `exact`, or `lower_bound` when a counter reached 4,294,967,295. The command checks the object against the map's digest and the counts against [CALL_COUNTS_V1](docs/CALL_COUNTS_V1.md). It reports nothing when either fails, when the guest dies or calls `exit`, or when it runs for more than 60 seconds or prints more than 1 MiB. Guests are not sandboxed: run only trusted ones.
+A program with actors, tasks or waiting functions needs the whole runtime. Name the script that builds it instead of the objects; what follows `--` goes to the runtime:
+
+```sh
+cargo run --manifest-path cli/Cargo.toml -- run-native map.json guest.o \
+  --builder atto-source.llvm/scripts/build-native-source-cli.sh -- --carriers 2
+```
+
+Counting inside actors needs a Cranelift compiler with [call counts for actors](https://github.com/atto-lang/atto-source.cranelift/blob/main/docs/profile-object-v1.md).
+
+### .NET
+
+A .NET program writes its own counts when it exits ([how to build one](https://github.com/atto-lang/atto-source.net/blob/main/docs/call-counts-v1.md)). `report-calls` turns them into the same report:
+
+```sh
+cargo run --manifest-path cli/Cargo.toml -- report-calls map.json counts.bin
+```
+
+`--artifact FILE` also checks that the file is the one that the map describes.
+
+### The report
+
+The report is JSON (`atto-profiler.calls.v1`), most called function first. `precision` is `exact`, or `lower_bound` when a counter reached 4,294,967,295. The command checks the object against the map's digest and the counts against [CALL_COUNTS_V1](docs/CALL_COUNTS_V1.md). `unfinished` is the number of calls that neither returned nor failed: they were cancelled, or still ran when the program ended. It is null when a counter is full. `report-calls` does not know the exit status or the output, so those are null.
+
+`run-native` reports nothing when a check fails, when the guest dies, or when it runs for more than 60 seconds or prints more than 1 MiB. Without `--builder` it also reports nothing when the guest calls `exit`. Guests are not sandboxed: run only trusted ones.
 
 ## Additional reference components
 
@@ -47,7 +72,7 @@ This project covers the scope proposed under `atto-memory.rs`.
 
 ## CLI contract
 
-Proposed public command: `atto profile`. Today the `cli/` crate builds `atto-profiler`, with `analyze`, `run-native`, `serve`, `studio` and `mcp`. Fuzz/race belong to `atto test`; consuming their evidence does not implement those modes. No CLI manifest, launcher registration or release is claimed.
+Proposed public command: `atto profile`. Today the `cli/` crate builds `atto-profiler`, with `analyze`, `run-native`, `report-calls`, `serve`, `studio` and `mcp`. Fuzz/race belong to `atto test`; consuming their evidence does not implement those modes. No CLI manifest, launcher registration or release is claimed.
 
 ### Specification and qualification
 

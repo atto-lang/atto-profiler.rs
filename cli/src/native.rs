@@ -1,12 +1,19 @@
 //! `atto-profiler run-native MAP.json OBJECT [--link FILE]... [--cc CC]`
+//! `atto-profiler run-native MAP.json OBJECT --builder SCRIPT [-- RUNTIME_ARGUMENT...]`
+//! `atto-profiler report-calls MAP.json COUNTS [--artifact FILE]`
 //!
 //! Links one object of `orescranelift emit-profile-nominal-object-v1` with a
 //! small C host, runs it once, and reports how often each function was called
 //! and how the calls ended. Reports nothing when the object is not the one the
 //! map describes, or the guest does not return to the host. Guests are not
 //! sandboxed.
+//!
+//! With `--builder`, for programs with actors, tasks or waiting functions, the
+//! object becomes a program of atto-source.llvm's native runtime instead.
+//! `report-calls` reads the counts that a program wrote itself, such as one of
+//! atto-source.net. In both cases some calls may not have ended.
 
-use atto_profiler::call_counts::{decode_frame, Binding, Row, FRAME_HEADER, FRAME_ROW, MAX_SITES};
+use atto_profiler::call_counts::{decode_frame, decode_open_frame, Binding, Row, FRAME_HEADER, FRAME_ROW, MAX_SITES};
 use atto_profiler::evidence::BuildIdentity;
 use atto_profiler::trace::{parse_json, read_bounded, Json};
 use sha2::{Digest, Sha256};
@@ -19,6 +26,8 @@ const HOST: &str = include_str!("../native-host.c");
 const MAX_OBJECT: u64 = 128 * 1024 * 1024;
 const MAX_OUTPUT: u64 = 1024 * 1024;
 const LINK_DEADLINE: Duration = Duration::from_secs(60);
+/// The script may have to compile the native runtime first.
+const BUILD_DEADLINE: Duration = Duration::from_secs(900);
 /// macOS can take many seconds to check a program before its first run.
 const RUN_DEADLINE: Duration = Duration::from_secs(60);
 
@@ -98,6 +107,8 @@ struct Function {
 }
 
 struct Map {
+    backend: String,
+    target: String,
     build: BuildIdentity,
     functions: Vec<Function>,
 }
@@ -123,9 +134,6 @@ fn parse_map(bytes: &[u8]) -> Result<Map, String> {
     let build = json.get("build").ok_or("the map has no build identity")?;
     let text = |name: &str| build.get(name).and_then(Json::as_str).unwrap_or("");
     let (backend, target) = (text("backend"), text("target"));
-    if backend != "atto-source.cranelift" || !target.ends_with("-nominal-object") {
-        return Err(format!("run-native does not support maps from {backend} for {target}"));
-    }
     let id = |name: &str| digest(build.get(name)).ok_or(format!("the map has no valid {name}"));
     let mut names = Sha256::new();
     let mut functions = Vec::new();
@@ -155,23 +163,102 @@ fn parse_map(bytes: &[u8]) -> Result<Map, String> {
         profile_map: Sha256::digest(bytes).into(),
         target: Sha256::digest(target).into(),
     };
-    Ok(Map { build, functions })
+    Ok(Map { backend: backend.into(), target: target.into(), build, functions })
 }
 
 fn word(bytes: &[u8]) -> i64 {
     i64::from_le_bytes(bytes.try_into().expect("eight bytes"))
 }
 
-pub fn run(map: &str, object: &str, link: &[String], cc: &str) -> Result<String, String> {
-    let map = parse_map(&read_bounded(map)?)?;
+/// The object or program that the map describes.
+fn artifact(map: &Map, path: &str) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
-    std::fs::File::open(object)
+    std::fs::File::open(path)
         .and_then(|f| f.take(MAX_OBJECT + 1).read_to_end(&mut bytes))
-        .map_err(|e| format!("{object}: {e}"))?;
+        .map_err(|e| format!("{path}: {e}"))?;
     let got: [u8; 32] = Sha256::digest(&bytes).into();
     if got != map.build.artifact {
-        return Err(format!("{object} is not the object that the map describes"));
+        return Err(format!("{path} is not the object that the map describes"));
     }
+    Ok(bytes)
+}
+
+fn native_map(path: &str) -> Result<Map, String> {
+    let map = parse_map(&read_bounded(path)?)?;
+    if map.backend != "atto-source.cranelift" || !map.target.ends_with("-nominal-object") {
+        return Err(format!("run-native does not support maps from {} for {}", map.backend, map.target));
+    }
+    Ok(map)
+}
+
+const EMPTY: Row = Row { site: 0, entered: 0, normal: 0, exceptional: 0, saturated: false };
+
+/// The report of counts that a program left behind.
+pub fn report_calls(map: &str, counts: &str, program: Option<&str>) -> Result<String, String> {
+    let map = parse_map(&read_bounded(map)?)?;
+    let counted = match map.backend.as_str() {
+        "atto-source.cranelift" => map.target.ends_with("-nominal-object"),
+        "atto-source.net" => map.target == "csharp-net10.0-nominal-calls",
+        _ => false,
+    };
+    if !counted {
+        return Err(format!("report-calls does not support maps from {} for {}", map.backend, map.target));
+    }
+    if let Some(path) = program {
+        artifact(&map, path)?;
+    }
+    open_report(&map, &read_bounded(counts)?, None, None)
+}
+
+fn open_report(map: &Map, frame: &[u8], status: Option<i32>, stdout: Option<&str>) -> Result<String, String> {
+    let mut rows = [EMPTY; MAX_SITES];
+    let snapshot = decode_open_frame(frame, map.functions.len(), &mut rows)
+        .map_err(|e| format!("the call counts are inconsistent ({e:?}); nothing reported"))?;
+    Ok(report(&map.functions, snapshot.rows, status.map(i64::from), None, stdout))
+}
+
+/// Runs a program with actors, tasks or waiting functions on the native runtime.
+pub fn run_hosted(map: &str, object: &str, builder: &str, cc: &str, arguments: &[String]) -> Result<String, String> {
+    let map = native_map(map)?;
+    let bytes = artifact(&map, object)?;
+    let dir = PrivateDir::create()?;
+    let file = |name: &str| dir.0.join(name);
+    let write = |path: &Path, bytes: &[u8]| std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()));
+    write(&file("host.c"), HOST.as_bytes())?;
+    write(&file("guest.o"), &bytes)?;
+    let step = |command: Command, limit, what: &str| {
+        let (status, out, err) = finish(command, limit, what)?;
+        if status.success() {
+            return Ok(());
+        }
+        let why: String = format!("{err}{out}").chars().take(2000).collect();
+        Err(format!("{what} failed; nothing reported:\n{why}"))
+    };
+    let mut compile = Command::new(cc);
+    compile.current_dir(&dir.0).args(["-O1", "-DATTO_PROFILER_HOSTED", "-c", "host.c", "-o", "host.o"]);
+    compile.arg(format!("-DATTO_PROFILER_FUNCTIONS={}", map.functions.len()));
+    step(compile, LINK_DEADLINE, "the C compiler")?;
+    let mut join = Command::new("ld");
+    join.current_dir(&dir.0).args(["-r", "guest.o", "host.o", "-o", "counted.o"]);
+    step(join, LINK_DEADLINE, "the linker")?;
+    let mut build = Command::new("bash");
+    build.arg(builder).arg(file("counted.o")).arg(file("program"));
+    step(build, BUILD_DEADLINE, "the builder")?;
+
+    let counts = file("counts");
+    let mut command = Command::new(file("program").join("native-cli"));
+    command.current_dir(&dir.0).env("ATTO_PROFILER_OUT", &counts).args(arguments).arg("--");
+    let (status, stdout, _) = finish(command, RUN_DEADLINE, "the guest")?;
+    let raw = std::fs::read(&counts).unwrap_or_default();
+    match status.code() {
+        Some(code) if raw.len() > 16 => open_report(&map, &raw[16..], Some(code), Some(&stdout)),
+        _ => Err(format!("the guest left no counts ({status}); nothing reported")),
+    }
+}
+
+pub fn run(map: &str, object: &str, link: &[String], cc: &str) -> Result<String, String> {
+    let map = native_map(map)?;
+    let bytes = artifact(&map, object)?;
     let dir = PrivateDir::create()?;
     let file = |name: &str| dir.0.join(name);
     let write = |path: &Path, bytes: &[u8]| std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()));
@@ -198,14 +285,17 @@ pub fn run(map: &str, object: &str, link: &[String], cc: &str) -> Result<String,
     }
     let id = random()?;
     let binding = Binding { build: map.build, run: id, instance: id };
-    let mut rows = [Row { site: 0, entered: 0, normal: 0, exceptional: 0, saturated: false }; MAX_SITES];
+    let mut rows = [EMPTY; MAX_SITES];
     let snapshot = decode_frame(&raw[16..], binding, &binding, sites, &mut rows)
         .map_err(|e| format!("the call counts are inconsistent ({e:?}); nothing reported"))?;
-    Ok(report(&map.functions, snapshot.rows, word(&raw[..8]), word(&raw[8..16]), &stdout))
+    let status = word(&raw[..8]);
+    let result = (status == 0).then(|| word(&raw[8..16]));
+    Ok(report(&map.functions, snapshot.rows, Some(status), result, Some(&stdout)))
 }
 
-/// Most called first; equal counts keep the order of the map.
-fn report(functions: &[Function], rows: &[Row], status: i64, result: i64, stdout: &str) -> String {
+/// Most called first; equal counts keep the order of the map. What is not known is null.
+fn report(functions: &[Function], rows: &[Row], status: Option<i64>, result: Option<i64>, stdout: Option<&str>) -> String {
+    let number = |value: Option<i64>| value.map_or("null".into(), |value| value.to_string());
     let text = |s: &str| format!("\"{}\"", crate::json_escape(s));
     let mut order: Vec<_> = functions.iter().zip(rows).collect();
     order.sort_by_key(|(_, row)| std::cmp::Reverse(row.entered));
@@ -213,17 +303,19 @@ fn report(functions: &[Function], rows: &[Row], status: i64, result: i64, stdout
         .iter()
         .map(|(f, row)| {
             format!(
-                r#"{{"function":{},"file":{},"line":{},"column":{},"entered":{},"normal":{},"exceptional":{},"saturated":{}}}"#,
-                text(&f.key), text(&f.file), f.line, f.column, row.entered, row.normal, row.exceptional, row.saturated
+                r#"{{"function":{},"file":{},"line":{},"column":{},"entered":{},"normal":{},"exceptional":{},"unfinished":{},"saturated":{}}}"#,
+                text(&f.key), text(&f.file), f.line, f.column, row.entered, row.normal, row.exceptional,
+                number(row.unfinished().map(i64::from)), row.saturated
             )
         })
         .collect();
     let precision = if rows.iter().any(|row| row.saturated) { "lower_bound" } else { "exact" };
-    let result = if status == 0 { result.to_string() } else { "null".into() };
     format!(
-        r#"{{"schema":"atto-profiler.calls.v1","status":{status},"result":{result},"precision":"{precision}","never_called":{},"functions":[{}],"stdout":{}}}"#,
+        r#"{{"schema":"atto-profiler.calls.v1","status":{},"result":{},"precision":"{precision}","never_called":{},"functions":[{}],"stdout":{}}}"#,
+        number(status),
+        number(result),
         rows.iter().filter(|row| row.entered == 0).count(),
         listed.join(","),
-        text(stdout)
+        stdout.map_or("null".into(), text)
     )
 }
